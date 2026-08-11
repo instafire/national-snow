@@ -1,0 +1,15 @@
+{
+  "name": "national-snow",
+  "local_port": 56550,
+  "entrypoint": "bun run dev",
+  "publish": {
+    "label": "national-snow",
+    "type": "http",
+    "entrypoint": "bun run prod",
+    "published_port": 57731,
+    "env": {
+      "NODE_ENV": "production",
+      "ZO_CLIENT_IDENTITY_TOKEN": "none"
+    }
+  }
+}
