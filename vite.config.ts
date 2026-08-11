@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [
     // React Compiler auto-memoizes components: skip hand-written useMemo/useCallback.
     react({
+      jsxRuntime: "automatic",
       babel: {
         plugins: [["babel-plugin-react-compiler", {}]],
       },

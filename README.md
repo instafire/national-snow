@@ -1,8 +1,25 @@
 This file provides guidance when working with code in this repository. The README.md should ALWAYS serve as an accurate, comprehensive piece of documentation for this project. It should describe the broader goals and purpose of this repository along with the technical implementation details. If any aspect of the project changes, the README.md should be updated to reflect that.
 
-# Project Notes
+# National Snow — Project Notes
 
-<!-- Documentation for this specific project goes here. This will include both an articulation of what this project aims to accomplish as well as technical details about how it works. This means explaining the purpose of the project as a whole along with an overview of the design choices. -->
+A snow-removal marketing site styled as a direct homage to zero.university's design language: photoreal desk-scene hero with serif + script typography, floating pill nav, scroll-driven horizontal isometric service map, painterly feature sections, a "...zero surprises" pricing moment, and a dark blueprint footer with a page-curl corner.
+
+## Key files
+- `src/pages/home.tsx` — the entire site (all sections + scroll animations via `motion/react`)
+- `src/styles.css` — fonts, snowfall keyframes, paper/blueprint textures
+- `public/images/` — AI-generated assets (upscaled 2x): `hero-desk.webp` (overhead ops table), `mat-scene.webp` (cutting mat + property stickers), `snow-map.webp` (isometric winter town with plaza/houses/school/mansion/hospital/church), `paint-dawn|field|night.webp` (impressionist feature backdrops)
+
+## Fonts (Google, via index.html)
+- Display serif: Playfair Display - Script accent: Pinyon Script - Handwritten annotations: Caveat - Mono labels: Space Mono - Body: Inter
+
+## Scroll architecture
+- Hero: pinned 280vh scene - desk image scales/fades out as the mat scene fades in; headline sits on the paper in the desk image.
+- Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
+- Coverage map: pinned 560vh section; a 2200px-wide map pans horizontally with scroll; 6 service cards (plaza, homes, school, estate, hospital, municipal) are pinned to map positions and slide up in sequence.
+- Features: three sticky 100vh panels (storm dispatch / plow & blow / salt & de-ice) with `clip-path` inset reveals.
+- Footer: email capture pill, page-curl spring in the top-right corner.
+
+Copy is original (the client's Figma file is private); section copy lives inline in `home.tsx` under clearly named section components for easy swap-in.
 
 ---
 
@@ -521,3 +538,15 @@ To publish your site publicly, use the **Publish button** in the Zo UI or explic
 ## Deployment
 
 The site exports `{ fetch, port }` from `server.ts` for Zo's deployment system. The same code runs in both dev and production - mode is controlled by `NODE_ENV`.
+
+## Map rework (2026-08-12)
+
+- Coverage map uses the original `public/images/snow-map.webp` (3168x1344 isometric
+  winter town). A previous hand-drawn `gta-map.svg` was tried and reverted — do not
+  bring it back; the illustrated webp is the keeper.
+- Real GTA labels are HTML overlay chips (`MAP_LABELS` in `src/pages/home.tsx`)
+  rendered inside the panning `motion.div`, positioned in % of the image so they
+  pan with the map. Kinds: `city` (white pill + blue dot), `hwy` (navy shield),
+  `landmark` (white pill + lucide icon).
+- Location pins anchor to illustration features: 9%=west forest, 27%=mall lot,
+  45%=homes, 61%=school, 77%=hospital, 91%=winding east road.

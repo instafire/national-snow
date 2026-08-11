@@ -3,10 +3,14 @@ import type { ViteDevServer } from "vite";
 import { createServer as createViteServer } from "vite";
 import config from "./zosite.json";
 import { Hono } from "hono";
+import api from "./src/server/api";
 
 // AI agents: read README.md for navigation and contribution guidance.
 type Mode = "development" | "production";
 const app = new Hono();
+
+app.route("/api", api);
+
 
 const mode: Mode =
   process.env.NODE_ENV === "production" ? "production" : "development";
