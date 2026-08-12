@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Context } from "hono";
 import { db, seed } from "./db";
+import { getConditions, seasonInfo } from "./weather";
 
 seed();
 
@@ -124,24 +125,178 @@ api.get("/auth/me", (c) => {
   return c.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, phone: user.phone } });
 });
 
+/* ------------------------------ live conditions ----------------------------- */
+
+/**
+ * Public: real Open-Meteo forecast for all 11 coverage cities. Drives the
+ * homepage storm banner and the coverage-map condition chips.
+ */
+api.get("/conditions", async (c) => {
+  const data = await getConditions();
+  return c.json(data, 200, { "Cache-Control": "public, max-age=300" });
+});
+
 /* --------------------------------- quotes --------------------------------- */
+
+const PROPERTY_TYPES = ["residential", "commercial", "industrial", "institutional"];
+
+const SERVICES = [
+  "Driveway + walkway",
+  "Seasonal contract",
+  "Commercial lot",
+  "Sidewalk clearing",
+  "Salting & de-icing",
+  "Emergency / storm response",
+  "Other",
+];
+
+/**
+ * Transparent seasonal estimate. Deliberately a *range* — the real number needs
+ * a site visit, and the UI says so. The client mirrors this maths for the live
+ * slider, but the server is the source of truth for what we store on a quote.
+ */
+function estimateSeasonCents(input: {
+  property_type?: string | null;
+  size?: string | null;
+  visits?: string | null;
+  salting?: boolean;
+}): { low: number; high: number } {
+  const base =
+    input.property_type === "commercial"
+      ? 189000
+      : input.property_type === "industrial"
+        ? 320000
+        : input.property_type === "institutional"
+          ? 240000
+          : 44900;
+  const sizeMult = input.size === "large" ? 1.55 : input.size === "medium" ? 1.2 : 1;
+  const visitMult = input.visits === "unlimited" ? 1.35 : input.visits === "priority" ? 1.15 : 1;
+  const salt = input.salting ? 1.18 : 1;
+  const mid = Math.round(base * sizeMult * visitMult * salt);
+  return { low: Math.round(mid * 0.88), high: Math.round(mid * 1.16) };
+}
+
+api.get("/quote-options", (c) =>
+  c.json({ propertyTypes: PROPERTY_TYPES, services: SERVICES, season: seasonInfo() })
+);
+
+api.post("/estimate", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  return c.json({
+    estimate: estimateSeasonCents({
+      property_type: body.property_type,
+      size: body.size,
+      visits: body.visits,
+      salting: Boolean(body.salting),
+    }),
+  });
+});
 
 api.post("/quotes", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const email = String(body.email || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, "Please enter a valid email");
-  db.run(
+
+  const name = body.name ? String(body.name).trim().slice(0, 120) : null;
+  const phone = body.phone ? String(body.phone).trim().slice(0, 40) : null;
+  if (phone && phone.replace(/\D/g, "").length < 10) return bad(c, "Please enter a valid phone number");
+
+  const propertyType = PROPERTY_TYPES.includes(String(body.property_type)) ? String(body.property_type) : null;
+  const service = body.service ? String(body.service).slice(0, 120) : null;
+
+  // Flood guard: ignore an identical email+service repeat inside 60s.
+  const dupe = db
+    .query(
+      "SELECT id FROM quotes WHERE email = ? AND COALESCE(service,'') = COALESCE(?,'') AND created_at > datetime('now','-60 seconds')"
+    )
+    .get(email, service);
+  if (dupe) return c.json({ ok: true, deduped: true, id: (dupe as any).id });
+
+  const est = estimateSeasonCents({
+    property_type: propertyType,
+    size: body.size,
+    visits: body.visits,
+    salting: Boolean(body.salting),
+  });
+
+  const extras: string[] = [];
+  if (body.size) extras.push(`size: ${String(body.size).slice(0, 24)}`);
+  if (body.visits) extras.push(`visits: ${String(body.visits).slice(0, 24)}`);
+  if (body.salting) extras.push("salting: yes");
+  extras.push(`est $${Math.round(est.low / 100)}–$${Math.round(est.high / 100)}/season`);
+  const message = [
+    body.message ? String(body.message).trim().slice(0, 1000) : null,
+    `[${extras.join(" · ")}]`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const res = db.run(
     "INSERT INTO quotes (name, email, phone, address, city, property_type, service, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     [
-      body.name ? String(body.name).trim() : null,
+      name,
       email,
-      body.phone ? String(body.phone).trim() : null,
-      body.address ? String(body.address).trim() : null,
-      body.city ? String(body.city).trim() : null,
-      body.property_type ? String(body.property_type) : null,
-      body.service ? String(body.service) : null,
-      body.message ? String(body.message).trim() : null,
+      phone,
+      body.address ? String(body.address).trim().slice(0, 200) : null,
+      body.city ? String(body.city).trim().slice(0, 80) : null,
+      propertyType,
+      service,
+      message,
     ]
+  );
+
+  return c.json({ ok: true, id: Number(res.lastInsertRowid), estimate: est });
+});
+
+/* --------------------------- public site content --------------------------- */
+
+/**
+ * Public stats for the homepage band. Real counts from the DB, floored at the
+ * company's published baselines so an empty dev database never shows "0 clients".
+ */
+api.get("/site/stats", (c) => {
+  const one = (sql: string) => ((db.query(sql).get() as any)?.c as number) ?? 0;
+  const clients = one("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'");
+  const cleared = one("SELECT COUNT(*) AS c FROM visits WHERE status = 'cleared'");
+  const contracts = one("SELECT COUNT(*) AS c FROM contracts WHERE status = 'active'");
+  return c.json({
+    stats: {
+      clients: Math.max(clients, 500),
+      visits: Math.max(cleared, 12000),
+      contracts: Math.max(contracts, 120),
+      cities: 11,
+      responseHrs: 2,
+      yearsRunning: new Date().getFullYear() - 2011,
+    },
+    season: seasonInfo(),
+  });
+});
+
+/** Public: approved reviews for the testimonials rail. */
+api.get("/site/reviews", (c) => {
+  const reviews = db
+    .query(
+      "SELECT id, name, city, rating, body, created_at FROM reviews WHERE approved = 1 ORDER BY id DESC LIMIT 12"
+    )
+    .all() as any[];
+  const agg = db.query("SELECT COUNT(*) AS c, AVG(rating) AS avg FROM reviews WHERE approved = 1").get() as any;
+  return c.json({
+    reviews,
+    summary: {
+      count: agg?.c ?? 0,
+      average: agg?.avg ? Math.round(agg.avg * 10) / 10 : 5,
+    },
+  });
+});
+
+/** Public: newsletter / storm-alert email capture (footer pill). */
+api.post("/site/subscribe", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, "Please enter a valid email");
+  db.run(
+    "INSERT INTO subscribers (email, source) VALUES (?, ?) ON CONFLICT(email) DO UPDATE SET source = excluded.source",
+    [email, String(body.source || "footer").slice(0, 40)]
   );
   return c.json({ ok: true });
 });
