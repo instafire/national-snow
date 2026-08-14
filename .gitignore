@@ -3,3 +3,14 @@ dist/
 
 # Local DB
 data/
+
+# QA screenshot output (scripts in .qa/ are tracked)
+.qa/*.png
+
+# Pre-redesign snapshot — superseded by git history
+.backup-pre-redesign/
+
+# Editor / OS cruft
+.DS_Store
+Thumbs.db
+*.log

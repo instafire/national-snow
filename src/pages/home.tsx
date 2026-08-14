@@ -36,19 +36,28 @@ import {
   Send,
   Sparkles,
   Star,
+  TrainFront,
   X,
   Zap,
   HardHat,
-  MapPin as MapPinIcon,
+  Landmark,
+  Phone,
   Plane,
   ShoppingBag,
   Waves,
   type LucideIcon,
 } from "lucide-react";
 
-const ICE = "#2e7ce6";
-const INK = "#16233a";
-const NAVY = "#0b1a2c";
+import QuoteDialog, { openQuote } from "@/components/quote-dialog";
+import SubscribePill from "@/components/subscribe-pill";
+import ConditionsBanner from "@/components/conditions-banner";
+import { api } from "@/lib/api";
+
+const ICE = "#2f78d4";
+const INK = "#1a2740";
+const NAVY = "#0d1726";
+const PAPER = "#f4efe4";
+const TUNGSTEN = "#d4a04a";
 
 /* ---------------------------------- utils --------------------------------- */
 
@@ -141,7 +150,11 @@ function Word({
 
 /* ---------------------------------- nav ----------------------------------- */
 
-const SOCIALS = [Globe, Send, AtSign];
+const SOCIALS = [
+  { Icon: Globe, href: "https://nationalsnowremoval.ca", label: "Website" },
+  { Icon: Send, href: "tel:+18887078484", label: "Call dispatch" },
+  { Icon: AtSign, href: "mailto:info@nationalsnowremoval.ca", label: "Email us" },
+];
 
 const MENU_LINKS = [
   { label: "Our Services", href: "#services" },
@@ -152,6 +165,12 @@ const MENU_LINKS = [
   { label: "Contact", href: "#quote" },
 ];
 
+/** Portal links live below the big anchors in the overlay menu. */
+const MENU_PORTAL = [
+  { label: "Customer sign in", href: "/login" },
+  { label: "Create an account", href: "/signup" },
+];
+
 function FloatingNav() {
   const [open, setOpen] = useState(false);
   return (
@@ -159,32 +178,42 @@ function FloatingNav() {
       <motion.nav
         initial={{ y: 80, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.6, type: "spring", stiffness: 120, damping: 18 }}
+        transition={{ delay: 0.15, type: "spring", stiffness: 140, damping: 18 }}
         className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2"
       >
-        <div className="flex items-center gap-2 rounded-full border border-white/50 bg-white/60 p-1.5 shadow-xl shadow-black/10 backdrop-blur-xl">
+        <div className="flex items-center gap-2 rounded-full border border-[oklch(0.27_0.04_250/0.1)] bg-[oklch(0.98_0.01_88/0.92)] p-1.5 shadow-[0_18px_50px_-24px_oklch(0.2_0.04_250/0.55)]">
           <a
             href="#top"
-            className="flex size-11 items-center justify-center rounded-full shadow-inner"
-            style={{ background: `linear-gradient(135deg, ${ICE}, #7ab8ff)` }}
+            className="flex size-11 items-center justify-center rounded-full text-white shadow-inner"
+            style={{ background: ICE }}
             aria-label="National Snow — back to top"
           >
-            <Snowflake className="size-5 text-white" strokeWidth={2.4} />
+            <Snowflake className="size-5" strokeWidth={2.4} />
           </a>
-          <a
-            href="#quote"
-            className="whitespace-nowrap rounded-full bg-neutral-900 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-neutral-700 sm:px-8"
+          <div className="hidden px-1 sm:block">
+            <p className="font-display text-[15px] leading-none tracking-tight" style={{ color: INK }}>
+              National Snow
+            </p>
+            <p className="font-mono2 mt-0.5 text-[9px] uppercase tracking-[0.18em] text-[oklch(0.5_0.03_250)]">
+              Peel · GTA
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openQuote("nav")}
+            className="whitespace-nowrap rounded-full px-4 py-3 text-sm font-medium text-[oklch(0.98_0.01_88)] transition-colors hover:brightness-110 sm:px-7"
+            style={{ background: INK }}
           >
             Get a Free Quote
-          </a>
+          </button>
           <button
             onClick={() => setOpen(true)}
             className="flex size-11 items-center justify-center rounded-full bg-white shadow-md transition-transform hover:scale-105"
             aria-label="Open menu"
           >
             <span className="flex flex-col gap-1.5">
-              <span className="h-[2px] w-4 rounded bg-neutral-900" />
-              <span className="h-[2px] w-4 rounded bg-neutral-900" />
+              <span className="h-[2px] w-4 rounded" style={{ background: INK }} />
+              <span className="h-[2px] w-4 rounded" style={{ background: INK }} />
             </span>
           </button>
         </div>
@@ -220,6 +249,33 @@ function FloatingNav() {
                 {l.label}
               </motion.a>
             ))}
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.34 }}
+              className="mt-8 flex flex-wrap items-center justify-center gap-3 px-6"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  openQuote("menu");
+                }}
+                className="rounded-full px-6 py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110"
+                style={{ background: ICE }}
+              >
+                Get a free quote
+              </button>
+              {MENU_PORTAL.map((l) => (
+                <a
+                  key={l.href}
+                  href={l.href}
+                  className="font-mono2 rounded-full border border-white/15 bg-white/5 px-5 py-3 text-[11px] uppercase tracking-[0.18em] text-white/70 transition-colors hover:text-white"
+                >
+                  {l.label}
+                </a>
+              ))}
+            </motion.div>
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -255,48 +311,64 @@ function Hero() {
   return (
     <section ref={ref} id="top" className="relative h-[280vh]">
       <div className="sticky top-0 h-screen overflow-hidden">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 hidden justify-center px-4 pt-4 md:flex">
+          <div className="pointer-events-auto flex items-center gap-4 rounded-full border border-[oklch(0.27_0.04_250/0.08)] bg-[oklch(0.98_0.012_88/0.9)] px-4 py-2 text-[11px] text-[oklch(0.32_0.03_250)] shadow-sm">
+            <span className="font-mono2 uppercase tracking-[0.18em] text-[oklch(0.45_0.03_250)]">
+              Brampton yard
+            </span>
+            <span aria-hidden className="h-3 w-px bg-[oklch(0.27_0.04_250/0.12)]" />
+            <span>30 Intermodal Dr, Unit 8</span>
+            <span aria-hidden className="h-3 w-px bg-[oklch(0.27_0.04_250/0.12)]" />
+            <a href="tel:+18887078484" className="inline-flex items-center gap-1.5 font-medium">
+              <Phone className="size-3" style={{ color: ICE }} />
+              1 (888) 707-8484
+            </a>
+          </div>
+        </div>
         {/* Scene A — the desk */}
         <motion.div style={{ opacity: aOpacity, scale: aScale }} className="absolute inset-0">
           <img
-            src="/images/hero-desk.webp"
-            alt="Snow removal operations desk"
+            src="/images/hero-desk.jpg"
+            alt="Operations desk with a 416 tag, Toronto map card, and a blank sheet for the night's route"
             className="h-full w-full object-cover"
           />
           <motion.div
             style={{ y: aY }}
-            className="absolute inset-0 flex -translate-y-[2vh] flex-col items-center justify-center px-6 text-center"
+            className="absolute inset-0 flex -translate-y-[1.5vh] flex-col items-center justify-center px-6 text-center"
           >
-            <p className="font-mono2 mb-4 text-[10px] uppercase tracking-[0.18em] text-neutral-500">
-              Now booking — Winter 2026/2027 · Residential & Commercial
+            <p className="font-mono2 mb-4 text-[10px] uppercase tracking-[0.2em] text-[oklch(0.46_0.03_250)]">
+              Booking winter 2026/27 · Homes & lots from Caledon to the lake
             </p>
             <h1
-              className="font-display text-[7vw] leading-[0.95] tracking-tight sm:text-4xl md:text-5xl lg:text-[3.3rem]"
+              className="font-display text-[7.2vw] leading-[0.92] tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-[3.45rem]"
               style={{ color: INK }}
             >
-              Reliable snow removal
+              Cleared before
               <br />
-              services in{" "}
+              the coffee{" "}
               <span
-                className="font-script inline-block -rotate-2 align-baseline text-[8vw] sm:text-4xl md:text-5xl lg:text-[3.2rem]"
+                className="font-script inline-block -rotate-2 align-baseline text-[8.4vw] sm:text-[2.6rem] md:text-5xl lg:text-[3.4rem]"
                 style={{ color: ICE }}
               >
-                Peel Region.
+                cools.
               </span>
             </h1>
-            <p className="font-ui mx-auto mt-4 max-w-md text-sm leading-relaxed text-neutral-500 md:text-base">
-              In the midst of challenging Canadian winters, we deliver prompt and
-              dependable service to keep you safe all season.
+            <p className="font-ui mx-auto mt-4 max-w-[34ch] text-sm leading-relaxed text-[oklch(0.46_0.03_250)] text-pretty md:text-[15px]">
+              National Snow Removal runs overnight routes out of Brampton. Driveways,
+              plazas, and hospital bays across Peel and the GTA, on trigger, every storm.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <a
-                href="#quote"
-                className="rounded-full bg-neutral-900 px-7 py-3.5 text-sm font-medium text-white shadow-lg transition-transform hover:scale-105"
+              <button
+                type="button"
+                onClick={() => openQuote("hero")}
+                className="rounded-full px-7 py-3.5 text-sm font-medium text-[oklch(0.98_0.01_88)] shadow-lg transition-transform hover:scale-[1.03]"
+                style={{ background: INK }}
               >
                 Get a Free Quote
-              </a>
+              </button>
               <a
                 href="tel:+18887078484"
-                className="rounded-full border border-neutral-300 bg-white/80 px-7 py-3.5 text-sm font-medium text-neutral-800 backdrop-blur transition-colors hover:border-neutral-400"
+                className="rounded-full border border-[oklch(0.27_0.04_250/0.14)] bg-[oklch(0.99_0.01_88/0.86)] px-7 py-3.5 text-sm font-medium text-[oklch(0.28_0.04_250)]"
               >
                 Call 1 (888) 707-8484
               </a>
@@ -326,7 +398,7 @@ function Hero() {
             style={{ y: bParallax }}
             className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
           >
-            <h1 className="font-display text-[13vw] leading-[0.95] tracking-tight text-white drop-shadow-[0_4px_24px_rgba(11,26,44,0.55)] sm:text-7xl md:text-8xl">
+            <h1 className="font-display text-[13vw] leading-[0.92] tracking-tight text-[oklch(0.98_0.01_88)] drop-shadow-[0_4px_24px_oklch(0.18_0.04_250/0.55)] sm:text-7xl md:text-8xl">
               <WordReveal words={["Plow."]} progress={p} range={[0.5, 0.56]} />
               <br />
               <WordReveal words={["Shovel."]} progress={p} range={[0.56, 0.62]} />
@@ -337,8 +409,9 @@ function Hero() {
               style={{
                 opacity: useTransform(p, [0.7, 0.78], [0, 1]),
                 y: useTransform(p, [0.7, 0.78], [30, 0]),
+                color: TUNGSTEN,
               }}
-              className="font-script mt-2 text-[8vw] text-[#a8d4ff] drop-shadow-[0_2px_12px_rgba(11,26,44,0.5)] sm:text-5xl"
+              className="font-script mt-2 text-[8vw] drop-shadow-[0_2px_12px_oklch(0.18_0.04_250/0.5)] sm:text-5xl"
             >
               all in one call
             </motion.p>
@@ -366,7 +439,7 @@ function Hero() {
 /* -------------------------------- services --------------------------------- */
 
 const SERVICES: [string, string, LucideIcon][] = [
-  ["Residential Snow Removal", "Driveways, walkways, and stairs — cleared on schedule, every time.", Home],
+  ["Residential Snow Removal", "Driveways, walkways, and stairs, cleared on schedule, every time.", Home],
   ["Commercial Snow Plowing", "Keep your lot safe and open for business, no matter the forecast.", Building2],
   ["Salting & De-Icing", "Eco-friendly salt applications that stop ice before it starts.", Sparkles],
   ["Sidewalk & Walkway Clearing", "Hand crews for the places plows can’t reach.", Footprints],
@@ -376,71 +449,83 @@ const SERVICES: [string, string, LucideIcon][] = [
 
 function Services() {
   return (
-    <section id="services" className="relative bg-[#fafaf8] py-28 md:py-40">
+    <section id="services" className="relative py-28 md:py-40" style={{ background: PAPER }}>
       <div className="mx-auto max-w-5xl px-6">
-        <motion.p
-          initial={{ opacity: 0, rotate: -6, y: 10 }}
-          whileInView={{ opacity: 0.6, rotate: -4, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          className="font-hand text-2xl text-neutral-500"
-        >
-          Our Services
-        </motion.p>
-        <motion.h2
-          initial={{ opacity: 0, y: 40 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          transition={{ type: "spring", stiffness: 80, damping: 16 }}
-          className="font-script mb-16 mt-10 text-7xl leading-[0.9] md:mb-20 md:mt-14 md:text-9xl"
-          style={{ color: ICE }}
-        >
-          Services
-        </motion.h2>
+        <div className="mb-14 grid items-end gap-8 md:mb-20 md:grid-cols-[minmax(0,1fr)_15.5rem]">
+          <div>
+            <motion.p
+              initial={{ opacity: 0, rotate: -6, y: 10 }}
+              whileInView={{ opacity: 0.7, rotate: -4, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              className="font-hand text-2xl text-[oklch(0.5_0.03_250)]"
+            >
+              the work, by the route sheet
+            </motion.p>
+            <motion.h2
+              initial={{ opacity: 0, y: 40 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ type: "spring", stiffness: 80, damping: 16 }}
+              className="font-display mt-3 text-5xl leading-[0.95] tracking-tight md:text-7xl"
+              style={{ color: INK }}
+            >
+              What we clear
+              <span className="font-script ml-3 inline-block -rotate-2 text-5xl md:text-7xl" style={{ color: ICE }}>
+                overnight.
+              </span>
+            </motion.h2>
+          </div>
+          <p className="font-ui text-sm leading-relaxed text-[oklch(0.46_0.03_250)] text-pretty md:text-right">
+            One seasonal contract. Plastic-edge blades, eco salt, photo proof. No 6 a.m. phone tag.
+          </p>
+        </div>
 
         <div>
-          {SERVICES.map(([cat, detail, Icon], i) => (
-            <motion.div
+          {SERVICES.map(([cat, detail], i) => (
+            <motion.button
               key={cat}
+              type="button"
+              onClick={() => openQuote("services")}
               initial={{ opacity: 0, y: 28 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.5, delay: i * 0.04 }}
-              className="group relative grid cursor-pointer gap-2 border-t border-neutral-200 py-7 transition-all duration-300 last:border-b hover:bg-white hover:pl-4 md:grid-cols-[auto_1fr_auto] md:items-center md:gap-8 md:py-9"
+              className="group relative grid w-full gap-2 border-t border-[oklch(0.27_0.04_250/0.1)] py-7 text-left transition-colors last:border-b hover:bg-[oklch(0.99_0.01_88)] md:grid-cols-[4.5rem_1fr_auto] md:items-baseline md:gap-8 md:py-9"
             >
-              <span
-                className="flex size-12 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 md:size-14"
-                style={{ background: `linear-gradient(135deg, ${ICE}, #7ab8ff)` }}
-              >
-                <Icon className="size-5 md:size-6" strokeWidth={2} />
+              <span className="font-mono2 text-[11px] tabular-nums tracking-[0.18em] text-[oklch(0.55_0.04_248)]">
+                {String(i + 1).padStart(2, "0")}
               </span>
               <div>
-                <h3 className="font-display text-3xl tracking-tight text-neutral-900 md:text-4xl">
+                <h3 className="font-display text-3xl tracking-tight md:text-[2.15rem]" style={{ color: INK }}>
                   {cat}
                 </h3>
-                <p className="font-display mt-1 text-lg text-neutral-400 transition-colors group-hover:text-neutral-500 md:text-xl">
+                <p className="font-ui mt-1.5 max-w-xl text-[15px] leading-relaxed text-[oklch(0.48_0.03_250)] md:text-base">
                   {detail}
                 </p>
               </div>
               <span className="hidden items-center gap-2 self-center md:flex">
-                <span className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-neutral-300 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                <span className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-[oklch(0.55_0.03_250)] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
                   Get quote
                 </span>
-                <span className="flex size-10 -translate-x-2 items-center justify-center rounded-full border border-neutral-200 opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100" style={{ color: ICE }}>
+                <span
+                  className="flex size-10 -translate-x-2 items-center justify-center rounded-full border border-[oklch(0.27_0.04_250/0.12)] opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100"
+                  style={{ color: ICE }}
+                >
                   <ArrowUpRight className="size-4" />
                 </span>
               </span>
-            </motion.div>
+            </motion.button>
           ))}
         </div>
 
         <motion.p
           initial={{ opacity: 0 }}
-          whileInView={{ opacity: 0.6 }}
+          whileInView={{ opacity: 0.7 }}
           viewport={{ once: true }}
           transition={{ delay: 0.3 }}
-          className="font-hand mt-10 text-right text-2xl text-neutral-500"
+          className="font-hand mt-10 text-right text-2xl text-[oklch(0.5_0.03_250)]"
         >
-          …and anywhere else it snows&nbsp;&nbsp;↴
+          …and anywhere else the lake-effect lands&nbsp;&nbsp;↴
         </motion.p>
       </div>
     </section>
@@ -449,7 +534,20 @@ function Services() {
 
 /* --------------------------------- marquee --------------------------------- */
 
-const MARQUEE_ITEMS = ["Winter-ready, stress-free.", "Toronto", "Reliable", "Mississauga", "Professional", "Vaughan", "Affordable", "Markham"];
+const MARQUEE_ITEMS = [
+  "Winter-ready, stress-free.",
+  "Brampton",
+  "Mississauga",
+  "Caledon",
+  "Etobicoke",
+  "Toronto",
+  "Vaughan",
+  "Woodbridge",
+  "North York",
+  "Markham",
+  "Oakville",
+  "Ajax",
+];
 
 function Marquee() {
   const row = [...MARQUEE_ITEMS, ...MARQUEE_ITEMS];
@@ -499,65 +597,65 @@ const LOCATIONS: Location[] = [
     accent: "#4a9eff",
     label: "Shopping Plaza",
     area: "Mississauga · Square One",
-    desc: "Full-lot clearing before doors open — scraped, salted and safe by 6 a.m.",
+    desc: "Full-lot clearing before doors open: scraped, salted and safe by 6 a.m.",
     chips: ["Front-End Loader", "Salt Spreader", "Sidewalk Crew"],
     icon: Building2,
-    pin: { x: 9, y: 40 },
+    pin: { x: 16, y: 52 },
   },
   {
     name: "Homes & Driveways",
     img: "/images/loc-home.webp",
-    accent: "#ff9a3d",
+    accent: "#e08a3a",
     label: "Residential",
-    area: "Etobicoke",
+    area: "Brampton · Caledon",
     desc: "Your driveway, walkway and steps cleared before your coffee's ready.",
     chips: ["ATV Plow", "Snow Blower", "Ice Melt"],
     icon: Home,
-    pin: { x: 27, y: 66 },
+    pin: { x: 40, y: 60 },
   },
   {
     name: "Schools & Daycares",
     img: "/images/loc-school.webp",
-    accent: "#8f7cf6",
+    accent: "#7b6ad4",
     label: "Schools & Campuses",
     area: "North York · York U",
     desc: "Bus loops and playgrounds cleared on a 4 a.m. school-day trigger.",
     chips: ["Dump Truck", "Brine System", "Safety Crew"],
     icon: School,
-    pin: { x: 45, y: 52 },
+    pin: { x: 58, y: 44 },
   },
   {
     name: "Private Estates",
     img: "/images/loc-estate.webp",
-    accent: "#d9ae5f",
+    accent: TUNGSTEN,
     label: "Estates",
     area: "Bridle Path",
     desc: "Gated drives and motor courts with white-glove crews and heated-surface care.",
     chips: ["Skid Steer", "Heated Mats", "Concierge Line"],
     icon: Castle,
-    pin: { x: 61, y: 38 },
+    pin: { x: 88, y: 36 },
   },
   {
     name: "Hospitals & Clinics",
     img: "/images/loc-hospital.webp",
-    accent: "#ff6b6b",
+    accent: "#d45b5b",
     label: "Healthcare",
     area: "Downtown · Hospital Row",
     desc: "Zero-ice policy. Ambulance bays and ER entrances on 24/7 watch.",
     chips: ["24/7 Crew", "Brine Truck", "Priority Route"],
     icon: Hospital,
-    pin: { x: 77, y: 58 },
+    pin: { x: 72, y: 58 },
   },
   {
     name: "Offices & Campuses",
     img: "/images/loc-office.webp",
-    accent: "#3fc1c9",
+    accent: "#2ea3ab",
     label: "Corporate",
     area: "Markham · Hwy 7",
     desc: "Lots, docks and walkways cleared around shift changes, logged every visit.",
     chips: ["Wheel Loader", "Salt Bins", "Site Logs"],
     icon: Briefcase,
-    pin: { x: 91, y: 44 },
+    pin: { x: 34, y: 28 },
   },
 ];
 
@@ -565,47 +663,90 @@ type MapLabel = {
   text: string;
   x: number;
   y: number;
-  kind: "city" | "hwy" | "landmark" | "note";
+  kind: "city" | "hwy" | "landmark" | "note" | "lake" | "rail" | "yard";
   icon?: LucideIcon;
 };
 
 const MAP_LABELS: MapLabel[] = [
-  { text: "Etobicoke", x: 7, y: 26, kind: "city" },
-  { text: "Pearson Intl (YYZ)", x: 20, y: 12, kind: "landmark", icon: Plane },
-  { text: "Mississauga", x: 16, y: 27, kind: "city" },
-  { text: "Square One", x: 14, y: 47, kind: "landmark", icon: ShoppingBag },
-  { text: "Toronto", x: 41, y: 27, kind: "city" },
-  { text: "CN Tower · Downtown", x: 47, y: 15, kind: "landmark", icon: Building2 },
-  { text: "North York", x: 62, y: 20, kind: "city" },
-  { text: "Canada's Wonderland", x: 74, y: 12, kind: "landmark", icon: Castle },
-  { text: "Scarborough", x: 77, y: 34, kind: "city" },
-  { text: "Markham", x: 90, y: 18, kind: "city" },
-  { text: "Ajax", x: 96, y: 62, kind: "city" },
-  { text: "HWY 401", x: 31, y: 86, kind: "hwy" },
-  { text: "HWY 400", x: 55, y: 84, kind: "hwy" },
-  { text: "QEW", x: 6, y: 82, kind: "hwy" },
-  { text: "our plows run all night", x: 50, y: 93, kind: "note" },
-  { text: "Scarborough Bluffs", x: 88, y: 70, kind: "landmark", icon: Waves },
+  { text: "Caledon", x: 9, y: 8, kind: "city" },
+  { text: "Brampton", x: 21, y: 7, kind: "city" },
+  { text: "Vaughan", x: 54, y: 7, kind: "city" },
+  { text: "Woodbridge", x: 42, y: 6, kind: "city" },
+  { text: "Richmond Hill", x: 70, y: 8, kind: "city" },
+  { text: "Oakville", x: 5, y: 28, kind: "city" },
+  { text: "Mississauga", x: 15, y: 22, kind: "city" },
+  { text: "Etobicoke", x: 28, y: 18, kind: "city" },
+  { text: "Toronto", x: 47, y: 20, kind: "city" },
+  { text: "North York", x: 61, y: 18, kind: "city" },
+  { text: "Scarborough", x: 78, y: 20, kind: "city" },
+  { text: "Markham", x: 91, y: 15, kind: "city" },
+  { text: "Ajax", x: 96, y: 56, kind: "city" },
+  { text: "Pearson YYZ", x: 20, y: 13, kind: "landmark", icon: Plane },
+  { text: "Square One", x: 18, y: 36, kind: "landmark", icon: ShoppingBag },
+  { text: "CN Tower · Downtown", x: 50, y: 13, kind: "landmark", icon: Building2 },
+  { text: "York University", x: 58, y: 16, kind: "landmark", icon: School },
+  { text: "Hospital Row", x: 71, y: 49, kind: "landmark", icon: Hospital },
+  { text: "Bridle Path", x: 87, y: 27, kind: "landmark", icon: Castle },
+  { text: "High Park", x: 35, y: 70, kind: "landmark", icon: Landmark },
+  { text: "Scarborough Bluffs", x: 90, y: 71, kind: "landmark", icon: Waves },
+  { text: "QEW", x: 6, y: 84, kind: "hwy" },
+  { text: "403", x: 17, y: 82, kind: "hwy" },
+  { text: "427", x: 26, y: 80, kind: "hwy" },
+  { text: "401", x: 40, y: 85, kind: "hwy" },
+  { text: "400", x: 56, y: 83, kind: "hwy" },
+  { text: "DVP", x: 65, y: 78, kind: "hwy" },
+  { text: "404", x: 80, y: 80, kind: "hwy" },
+  { text: "407", x: 68, y: 11, kind: "hwy" },
+  { text: "GO Lakeshore", x: 84, y: 67, kind: "rail", icon: TrainFront },
+  { text: "Lake Ontario", x: 48, y: 91, kind: "lake", icon: Waves },
+  { text: "Brampton yard · 30 Intermodal", x: 12, y: 68, kind: "yard" },
+  { text: "our plows run all night", x: 52, y: 96, kind: "note" },
 ];
+
+const MAP_ROUTE = "M 16 52 C 24 58, 32 62, 40 60 S 50 52, 58 44 S 66 52, 72 58 S 80 48, 88 36";
 
 function MapLabelChip({ label }: { label: MapLabel }) {
   if (label.kind === "hwy") {
     return (
-      <span className="rounded-md bg-[#16305b] px-2 py-0.5 font-mono2 text-[10px] font-bold tracking-wider text-white shadow-md ring-1 ring-white/30">
+      <span className="rounded-md px-2 py-0.5 font-mono2 text-[10px] font-bold tracking-wider text-[oklch(0.97_0.01_88)] shadow-md ring-1 ring-white/25" style={{ background: NAVY }}>
         {label.text}
       </span>
     );
   }
   if (label.kind === "note") {
     return (
-      <span className="font-hand text-xl text-neutral-600 drop-shadow-sm rotate-[-2deg]">
+      <span className="font-hand text-xl text-[oklch(0.32_0.04_250)] drop-shadow-[0_1px_0_oklch(0.98_0.01_88)] rotate-[-2deg]">
         {label.text}
+      </span>
+    );
+  }
+  if (label.kind === "lake") {
+    return (
+      <span className="flex items-center gap-1.5 rounded-full bg-[oklch(0.42_0.08_236/0.88)] px-3 py-1 text-[oklch(0.97_0.01_220)] shadow-lg ring-1 ring-white/20">
+        <Waves className="size-3" />
+        <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.18em]">{label.text}</span>
+      </span>
+    );
+  }
+  if (label.kind === "rail") {
+    return (
+      <span className="flex items-center gap-1.5 rounded-full bg-[#2f7a4b] px-2.5 py-1 text-white shadow-md ring-1 ring-white/25">
+        <TrainFront className="size-3" />
+        <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.14em]">{label.text}</span>
+      </span>
+    );
+  }
+  if (label.kind === "yard") {
+    return (
+      <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[oklch(0.22_0.04_250)] shadow-lg ring-1 ring-[oklch(0.22_0.04_250/0.12)]" style={{ background: TUNGSTEN }}>
+        <span className="size-1.5 rounded-full bg-[oklch(0.22_0.04_250)]" />
+        <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.14em]">{label.text}</span>
       </span>
     );
   }
   const Icon = label.icon;
   return (
-    <span className="flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 shadow-lg ring-1 ring-neutral-900/5">
+    <span className="flex items-center gap-1.5 rounded-full bg-[oklch(0.99_0.01_88/0.96)] px-3 py-1.5 shadow-lg ring-1 ring-[oklch(0.22_0.04_250/0.08)]">
       {label.kind === "city" ? (
         <span className="size-1.5 rounded-full" style={{ background: ICE }} />
       ) : (
@@ -614,8 +755,8 @@ function MapLabelChip({ label }: { label: MapLabel }) {
       <span
         className={
           label.kind === "city"
-            ? "font-mono2 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-800"
-            : "text-[11px] font-medium text-neutral-800"
+            ? "font-mono2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[oklch(0.26_0.04_250)]"
+            : "text-[11px] font-medium text-[oklch(0.26_0.04_250)]"
         }
       >
         {label.text}
@@ -774,7 +915,7 @@ function CoverageMap() {
   const n = LOCATIONS.length;
 
   return (
-    <section ref={ref} id="coverage" className="relative h-[640vh] bg-[#dcebf7]">
+    <section ref={ref} id="coverage" className="relative h-[640vh] bg-[#c9def0]">
       <div className="sticky top-0 h-screen overflow-hidden">
         {/* panning map */}
         <motion.div
@@ -783,14 +924,33 @@ function CoverageMap() {
           className="absolute left-0 top-1/2 h-[150vh] w-max"
         >
           <img
-            src="/images/snow-map.webp"
-            alt="Illustrated isometric map of a snowy Toronto and GTA town with labelled cities, highways and landmarks"
+            src="/images/snow-map.jpg"
+            alt="Illustrated winter map of the GTA: Lake Ontario, downtown Toronto skyline, plazas, homes, school, hospital and GO train"
             className="h-full w-auto max-w-none"
             onLoad={() => {
               const el = imgWrapRef.current;
               if (el) setPan(Math.max(0, el.offsetWidth - window.innerWidth));
             }}
           />
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 z-[8] h-full w-full"
+            aria-hidden
+          >
+            <path
+              d={MAP_ROUTE}
+              fill="none"
+              stroke={TUNGSTEN}
+              strokeWidth="0.55"
+              strokeDasharray="1.6 1.1"
+              strokeLinecap="round"
+              opacity="0.85"
+            />
+            {LOCATIONS.map((loc) => (
+              <circle key={loc.name} cx={loc.pin.x} cy={loc.pin.y} r="0.7" fill={ICE} stroke="white" strokeWidth="0.25" />
+            ))}
+          </svg>
           {MAP_LABELS.map((l) => (
             <div
               key={l.text}
@@ -815,23 +975,34 @@ function CoverageMap() {
         {/* heading chip */}
         <motion.div
           style={{ opacity: headingOpacity }}
-          className="absolute left-6 top-8 z-20 max-w-sm rounded-3xl bg-white/70 p-6 shadow-xl backdrop-blur-lg md:left-10 md:top-12"
+          className="absolute left-5 top-6 z-20 max-w-sm rounded-[1.6rem] bg-[oklch(0.99_0.01_88/0.86)] p-6 shadow-xl md:left-10 md:top-10"
         >
-          <p className="font-mono2 mb-2 text-[11px] uppercase tracking-[0.22em] text-neutral-500">
-            Live coverage map
+          <p className="font-mono2 mb-2 text-[11px] uppercase tracking-[0.22em] text-[oklch(0.48_0.03_250)]">
+            Coverage · Oakville to Ajax
           </p>
-          <h2 className="font-display text-3xl leading-tight tracking-tight text-neutral-900 md:text-4xl">
-            Homes, plazas & schools —{" "}
-            <span className="font-script text-4xl md:text-5xl" style={{ color: ICE }}>
-              if it snows,
+          <h2 className="font-display text-3xl leading-[1.05] tracking-tight md:text-[2.15rem]" style={{ color: INK }}>
+            Homes, plazas & schools.{" "}
+            <span className="font-script text-4xl md:text-[2.7rem]" style={{ color: ICE }}>
+              If it snows,
             </span>{" "}
             we show up.
           </h2>
-          <p className="font-hand mt-3 text-xl text-neutral-500">keep scrolling — we’ll drive ↴</p>
-          <p className="font-mono2 mt-3 border-t border-neutral-900/10 pt-3 text-[10px] uppercase tracking-[0.2em] text-neutral-500">
-            Oakville → Ajax · 11 cities, one fleet
+          <p className="font-hand mt-3 text-xl text-[oklch(0.48_0.03_250)]">keep scrolling, we will drive ↴</p>
+          <p className="font-mono2 mt-3 border-t border-[oklch(0.27_0.04_250/0.1)] pt-3 text-[10px] uppercase tracking-[0.18em] text-[oklch(0.48_0.03_250)]">
+            13 cities · Lake Ontario north to Caledon
           </p>
         </motion.div>
+
+        <div className="absolute bottom-8 left-5 z-20 hidden max-w-[16rem] rounded-2xl bg-[oklch(0.99_0.01_88/0.9)] p-3.5 shadow-lg md:block">
+          <p className="font-mono2 mb-2 text-[9px] uppercase tracking-[0.2em] text-[oklch(0.48_0.03_250)]">Legend</p>
+          <ul className="space-y-1.5 text-[11px] text-[oklch(0.3_0.04_250)]">
+            <li className="flex items-center gap-2"><span className="size-1.5 rounded-full" style={{ background: ICE }} /> City on the route</li>
+            <li className="flex items-center gap-2"><span className="h-3 w-6 rounded-sm" style={{ background: NAVY }} /> 400-series / QEW</li>
+            <li className="flex items-center gap-2"><span className="h-2 w-6 border-t-2 border-dashed" style={{ borderColor: TUNGSTEN }} /> Overnight plow line</li>
+            <li className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-[#2f7a4b]" /> GO Lakeshore</li>
+            <li className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-[oklch(0.42_0.08_236)]" /> Lake Ontario</li>
+          </ul>
+        </div>
 
         {/* stacked cards */}
         {LOCATIONS.map((loc, i) => (
@@ -1100,7 +1271,7 @@ const WHY_CHIPS = [
 
 function Features() {
   return (
-    <section id="why-us" className="relative overflow-hidden bg-[#fafaf8]">
+    <section id="why-us" className="relative overflow-hidden" style={{ background: PAPER }}>
       <div className="mx-auto max-w-6xl px-6 pt-24 md:pt-32">
         <motion.p
           initial={{ opacity: 0, rotate: -6, y: 10 }}
@@ -1135,9 +1306,9 @@ function Features() {
         eyebrow="24/7 availability"
         headline="Storms don’t wait,"
         scriptWord="and neither do we"
-        copy="Overnight and emergency clearing when storms hit hard — the moment accumulation hits your trigger depth, the closest crew is routed to your property. No phone tag at 6 a.m."
+        copy="Overnight and emergency clearing when storms hit hard. The moment accumulation hits your trigger depth, the closest crew is routed to your property. No phone tag at 6 a.m."
         note="more clearing, less waiting"
-        bg="/images/paint-night.webp"
+        bg="/images/paint-night.jpg"
       >
         <DispatchCard />
       </FeatureBlock>
@@ -1146,7 +1317,7 @@ function Features() {
         eyebrow="GPS dispatch"
         headline="Know exactly when"
         scriptWord="we arrive"
-        copy="Live GPS breadcrumbs, cleared timestamps and photo proof for every property you manage — from one driveway to forty storefronts."
+        copy="Live GPS breadcrumbs, cleared timestamps and photo proof for every property you manage, from one driveway to forty storefronts."
         note="more plowing, less wondering"
         flip
         bg="/images/paint-dawn.webp"
@@ -1158,7 +1329,7 @@ function Features() {
         eyebrow="Fully insured · eco-friendly salt"
         headline="Safe for pets, plants"
         scriptWord="& pavement"
-        copy="Liability-free peace of mind, and eco-friendly salt that stops ice before it starts. One seasonal contract covers every storm through April — priority routing, unlimited visits."
+        copy="Liability-free peace of mind, and eco-friendly salt that stops ice before it starts. One seasonal contract covers every storm through April: priority routing, unlimited visits."
         note="set it & forget it"
         bg="/images/paint-field.webp"
       >
@@ -1205,43 +1376,45 @@ function StatsBand() {
   return (
     <section className="relative overflow-hidden py-20 md:py-28" style={{ background: NAVY }}>
       <Snowfall count={22} className="opacity-40" />
-      {/* blueprint grid */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.07]"
-        style={{
-          backgroundImage:
-            "linear-gradient(#7ab8ff 1px, transparent 1px), linear-gradient(90deg, #7ab8ff 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
-        }}
-      />
+      <div className="paper-grid-dark pointer-events-none absolute inset-0" />
       <div className="relative z-10 mx-auto max-w-6xl px-6">
-        <motion.p
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          className="font-mono2 text-center text-[11px] uppercase tracking-[0.3em] text-[#7ab8ff]/70"
-        >
-          Now booking — Winter 2026/2027 · Residential &amp; Commercial
-        </motion.p>
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              className="font-mono2 text-[11px] uppercase tracking-[0.28em] text-[oklch(0.78_0.06_236/0.75)]"
+            >
+              Brampton yard · 30 Intermodal Dr, Unit 8
+            </motion.p>
+            <h2 className="font-display mt-3 text-4xl tracking-tight text-[oklch(0.97_0.01_88)] md:text-5xl">
+              The board for
+              <span className="font-script ml-3 inline-block -rotate-2 text-5xl md:text-6xl" style={{ color: TUNGSTEN }}>
+                winter 26/27.
+              </span>
+            </h2>
+          </div>
+          <p className="font-ui max-w-[28ch] text-sm leading-relaxed text-[oklch(0.82_0.03_236/0.7)]">
+            Booking now for homes in Peel and commercial lots across the GTA. Same crew all season.
+          </p>
+        </div>
 
-        <div className="mt-10 grid grid-cols-2 gap-y-12 md:grid-cols-4">
-          {STATS.map(([value, suffix, label, Icon], i) => (
+        <div className="mt-12 grid gap-3 md:grid-cols-4">
+          {STATS.map(([value, suffix, label], i) => (
             <motion.div
               key={label}
-              initial={{ opacity: 0, y: 28 }}
+              initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ delay: i * 0.08, type: "spring", stiffness: 70, damping: 16 }}
-              className="text-center"
+              className="rounded-2xl bg-white/[0.05] px-6 py-8 ring-1 ring-white/12"
             >
-              <span className="mx-auto mb-4 flex size-11 items-center justify-center rounded-xl bg-white/[0.07] ring-1 ring-white/15">
-                <Icon className="size-5 text-[#7ab8ff]" strokeWidth={1.8} />
-              </span>
-              <p className="font-display text-5xl tracking-tight text-white md:text-7xl">
-                <Counter value={value} suffix={suffix} />
-              </p>
-              <p className="font-mono2 mt-2 text-[10px] uppercase tracking-[0.22em] text-white/50 md:text-[11px]">
+              <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-[oklch(0.86_0.04_230/0.82)]">
                 {label}
+              </p>
+              <p className="font-display mt-3 text-5xl tracking-tight text-[oklch(0.97_0.01_88)] md:text-6xl">
+                <Counter value={value} suffix={suffix} />
               </p>
             </motion.div>
           ))}
@@ -1255,11 +1428,11 @@ function StatsBand() {
           className="mx-auto mt-14 max-w-3xl"
         >
           <img
-            src="/images/plow-truck.webp"
-            alt="National Snow plow truck clearing a road at dawn"
+            src="/images/plow-truck.jpg"
+            alt="Orange municipal plow on a 400-series highway at night, Toronto skyline on the horizon"
             className="w-full rounded-[2rem] shadow-2xl shadow-black/40 ring-1 ring-white/10"
           />
-          <p className="font-hand mt-3 text-center text-2xl text-white/40">
+          <p className="font-hand mt-3 text-center text-2xl text-[oklch(0.82_0.03_236/0.45)]">
             unit 07, out since 4 a.m. ↴
           </p>
         </motion.div>
@@ -1311,16 +1484,17 @@ function GoogleBadge() {
 }
 
 function Testimonials() {
+  const [featured, ...rest] = REVIEWS;
   return (
-    <section id="crew" className="relative overflow-x-clip bg-[#fafaf8] py-28 md:py-40">
+    <section id="crew" className="relative overflow-x-clip py-28 md:py-40" style={{ background: PAPER }}>
       <div className="mx-auto max-w-6xl px-6">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
             <motion.p
               initial={{ opacity: 0, rotate: -6, y: 10 }}
-              whileInView={{ opacity: 0.6, rotate: -4, y: 0 }}
+              whileInView={{ opacity: 0.7, rotate: -4, y: 0 }}
               viewport={{ once: true, margin: "-80px" }}
-              className="font-hand text-2xl text-neutral-500"
+              className="font-hand text-2xl text-[oklch(0.5_0.03_250)]"
             >
               word on the street
             </motion.p>
@@ -1329,14 +1503,15 @@ function Testimonials() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-80px" }}
               transition={{ type: "spring", stiffness: 80, damping: 16 }}
-              className="font-display mt-2 text-4xl leading-[1.02] tracking-tight text-neutral-900 md:text-6xl"
+              className="font-display mt-2 text-4xl leading-[1.02] tracking-tight md:text-6xl"
+              style={{ color: INK }}
             >
               What other{" "}
               <span className="font-script inline-block -rotate-2 text-5xl md:text-7xl" style={{ color: ICE }}>
                 property owners
               </span>
               <br />
-              are saying!
+              are saying.
             </motion.h2>
           </div>
           <motion.div
@@ -1349,42 +1524,72 @@ function Testimonials() {
           </motion.div>
         </div>
 
-        <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {REVIEWS.map((r, i) => (
-            <motion.figure
-              key={r.name}
-              initial={{ opacity: 0, y: 40, rotate: i === 1 ? 0 : i === 0 ? -2 : 2 }}
-              whileInView={{ opacity: 1, y: 0, rotate: i === 1 ? 0 : i === 0 ? -1.5 : 1.5 }}
-              viewport={{ once: true, margin: "-60px" }}
-              transition={{ delay: i * 0.1, type: "spring", stiffness: 60, damping: 15 }}
-              className="flex flex-col rounded-3xl border border-neutral-100 bg-white p-7 shadow-lg shadow-neutral-900/5"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className="flex size-11 items-center justify-center rounded-full font-mono2 text-xs font-semibold text-white"
-                  style={{ background: `linear-gradient(135deg, ${ICE}, #7ab8ff)` }}
-                >
-                  {r.initials}
-                </span>
-                <div>
-                  <figcaption className="font-display text-lg leading-tight text-neutral-900">
-                    {r.name}
-                  </figcaption>
-                  <p className="font-mono2 whitespace-nowrap text-[10px] uppercase tracking-[0.16em] text-neutral-400">
-                    {r.when}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 flex gap-0.5" style={{ color: "#fbbc05" }}>
+        <div className="mt-14 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+          <motion.figure
+            initial={{ opacity: 0, y: 32 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            className="flex flex-col justify-between rounded-[2rem] px-8 py-10 md:px-12 md:py-12"
+            style={{ background: INK }}
+          >
+            <div>
+              <div className="flex gap-0.5" style={{ color: TUNGSTEN }}>
                 {[...Array(5)].map((_, s) => (
                   <Star key={s} className="size-4 fill-current" strokeWidth={0} />
                 ))}
               </div>
-              <blockquote className="font-display mt-3 flex-1 text-base leading-relaxed text-neutral-600">
-                “{r.text}”
+              <blockquote className="font-display mt-6 text-2xl leading-snug text-[oklch(0.96_0.012_88)] md:text-[2rem]">
+                “{featured.text}”
               </blockquote>
-            </motion.figure>
-          ))}
+            </div>
+            <figcaption className="mt-10 flex items-center gap-3">
+              <span
+                className="flex size-11 items-center justify-center rounded-full font-mono2 text-xs font-semibold"
+                style={{ background: TUNGSTEN, color: INK }}
+              >
+                {featured.initials}
+              </span>
+              <div>
+                <p className="font-display text-lg text-[oklch(0.96_0.012_88)]">{featured.name}</p>
+                <p className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-[oklch(0.78_0.04_236/0.7)]">
+                  {featured.when}
+                </p>
+              </div>
+            </figcaption>
+          </motion.figure>
+
+          <div className="flex flex-col gap-6">
+            {rest.map((r, i) => (
+              <motion.figure
+                key={r.name}
+                initial={{ opacity: 0, y: 28 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-60px" }}
+                transition={{ delay: 0.08 * (i + 1) }}
+                className="flex flex-1 flex-col rounded-[1.6rem] border border-[oklch(0.27_0.04_250/0.08)] bg-[oklch(0.99_0.01_88)] p-7"
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className="flex size-10 items-center justify-center rounded-full font-mono2 text-[11px] font-semibold text-[oklch(0.98_0.01_88)]"
+                    style={{ background: ICE }}
+                  >
+                    {r.initials}
+                  </span>
+                  <div>
+                    <figcaption className="font-display text-lg leading-tight" style={{ color: INK }}>
+                      {r.name}
+                    </figcaption>
+                    <p className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-[oklch(0.5_0.03_250)]">
+                      {r.when}
+                    </p>
+                  </div>
+                </div>
+                <blockquote className="font-ui mt-4 text-[15px] leading-relaxed text-[oklch(0.4_0.03_250)]">
+                  “{r.text}”
+                </blockquote>
+              </motion.figure>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -1396,11 +1601,11 @@ function Testimonials() {
 const FAQS: [string, string][] = [
   [
     "What areas do you serve?",
-    "We cover the entire Greater Toronto Area, including Toronto, Etobicoke, North York, Scarborough, Mississauga, and Vaughan.",
+    "Residential focus is Peel: Brampton, Mississauga, and Caledon. Commercial crews run the wider GTA, including Toronto, Etobicoke, Vaughan, Woodbridge, and North York.",
   ],
   [
     "How fast can you clear after a storm?",
-    "We aim to begin service within 2–4 hours after snowfall ends — sooner for contract clients.",
+    "We aim to begin service within 2 to 4 hours after snowfall ends, sooner for contract clients.",
   ],
   [
     "Will you damage my driveway or landscaping?",
@@ -1408,13 +1613,13 @@ const FAQS: [string, string][] = [
   ],
   [
     "How do I get a quote?",
-    "Use the form below or call us — we’ll measure your property online and send a flat-rate quote within the hour.",
+    "Use the form below or call us. We will measure your property online and send a flat-rate quote within the hour.",
   ],
 ];
 
 function Faq() {
   return (
-    <section id="faq" className="relative bg-[#fafaf8] py-24 md:py-36">
+    <section id="faq" className="relative py-24 md:py-36" style={{ background: PAPER }}>
       <div className="mx-auto max-w-4xl px-6">
         <motion.p
           initial={{ opacity: 0, rotate: -6, y: 10 }}
@@ -1477,7 +1682,7 @@ function MiniSnowflake({ className, style }: { className?: string; style?: CSSPr
 
 function Pricing() {
   return (
-    <section id="pricing" className="relative overflow-hidden bg-[#fafaf8] py-32 text-center md:py-44">
+    <section id="pricing" className="relative overflow-hidden py-32 text-center md:py-44" style={{ background: PAPER }}>
       {/* peeking side cards */}
       <motion.div
         initial={{ opacity: 0, x: -80, rotate: -14 }}
@@ -1567,12 +1772,6 @@ function Pricing() {
 /* ---------------------------------- footer --------------------------------- */
 
 function QuoteFooter() {
-  const [done, setDone] = useState(false);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setDone(true);
-  };
-
   return (
     <footer id="quote" className="relative overflow-hidden" style={{ background: NAVY }}>
       {/* page curl */}
@@ -1598,41 +1797,12 @@ function QuoteFooter() {
           </span>{" "}
           winter?
         </h2>
-        <p className="font-ui mt-6 max-w-md text-sm leading-relaxed text-white/50 md:text-base">
-          Get a free, no-obligation quote in minutes. Fill out the form — or call us.
+        <p className="font-ui mt-6 max-w-md text-sm leading-relaxed text-[oklch(0.84_0.03_236/0.62)] md:text-base text-pretty">
+          Free quote in minutes. Dispatch is at 30 Intermodal Drive, Unit 8, Brampton. Call if a storm is already on the radar.
         </p>
 
         <div className="mt-10 w-full max-w-md">
-          {done ? (
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 160, damping: 14 }}
-              className="rounded-full border border-white/15 bg-white/5 px-8 py-5 backdrop-blur"
-            >
-              <p className="font-hand text-2xl text-[#a8d4ff]">
-                You’re on the route! ❆ We’ll call before the first flake.
-              </p>
-            </motion.div>
-          ) : (
-            <form
-              onSubmit={submit}
-              className="flex items-center rounded-full bg-white p-1.5 shadow-2xl"
-            >
-              <input
-                type="email"
-                required
-                placeholder="Your email"
-                className="font-ui w-full min-w-0 flex-1 bg-transparent px-5 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400"
-              />
-              <button
-                type="submit"
-                className="shrink-0 rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-neutral-700"
-              >
-                Get a Free Quote
-              </button>
-            </form>
-          )}
+          <SubscribePill />
         </div>
 
         <p className="font-mono2 mt-8 text-[11px] uppercase tracking-[0.28em] text-white/40">
@@ -1665,16 +1835,16 @@ function QuoteFooter() {
           >
             1 (888) 707-8484
           </a>
-          <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.2em] text-white/30">
-            © 2026 National Snow Removal · Winter-ready, stress-free.
+          <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.16em] text-white/30">
+            © 2026 National Snow Removal Inc. · 30 Intermodal Dr, Brampton
           </span>
         </div>
         <div className="flex gap-3">
-          {SOCIALS.map((Icon, i) => (
+          {SOCIALS.map(({ Icon, href, label }) => (
             <a
-              key={i}
-              href="#quote"
-              aria-label="Social link"
+              key={label}
+              href={href}
+              aria-label={label}
               className="flex size-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/70 backdrop-blur transition-colors hover:text-white"
             >
               <Icon className="size-4" />
@@ -1690,9 +1860,10 @@ function QuoteFooter() {
 
 export default function HomePage() {
   return (
-    <main className="font-ui bg-[#fafaf8] text-neutral-900 antialiased">
+    <main className="font-ui antialiased" style={{ background: PAPER, color: INK }}>
       <FloatingNav />
       <Hero />
+      <ConditionsBanner />
       <Services />
       <Marquee />
       <CoverageMap />
@@ -1702,6 +1873,7 @@ export default function HomePage() {
       <Faq />
       <Pricing />
       <QuoteFooter />
+      <QuoteDialog />
       <a
         href="#coverage"
         className="fixed bottom-5 right-5 z-40 hidden size-11 items-center justify-center rounded-full border border-neutral-200 bg-white/80 shadow-lg backdrop-blur transition-transform hover:scale-105 lg:flex"

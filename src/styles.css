@@ -163,70 +163,24 @@ body {
 }
 
 /* ---- National Snow theme ---- */
-html {
-  scroll-behavior: smooth;
-}
-
-.font-display {
-  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
-  letter-spacing: -0.01em;
-}
-.font-script {
-  font-family: "Pinyon Script", "Snell Roundhand", cursive;
-}
-.font-hand {
-  font-family: "Caveat", cursive;
-}
-.font-mono2 {
-  font-family: "Space Mono", ui-monospace, SFMono-Regular, monospace;
-}
-.font-ui {
-  font-family: "Inter", system-ui, sans-serif;
-}
-
 :root {
-  --ice: #2e7ce6;
-  --ice-soft: #a8d4ff;
-  --ink: #16233a;
-  --navy: #0b1a2c;
+  --ice: oklch(0.61 0.15 248);
+  --ice-hex: #2f78d4;
+  --ice-soft: oklch(0.84 0.06 236);
+  --ink: oklch(0.27 0.04 250);
+  --navy: oklch(0.205 0.038 250);
+  --paper: oklch(0.968 0.014 88);
+  --tungsten: oklch(0.76 0.13 68);
 }
 
-/* falling snow */
-.snowflake {
-  position: absolute;
-  top: -6vh;
-  border-radius: 9999px;
-  background: #fff;
-  pointer-events: none;
-  animation: snowfall linear infinite;
-}
-@keyframes snowfall {
-  to {
-    transform: translate3d(var(--sway, 24px), 110vh, 0);
-  }
-}
-
-/* dark blueprint grid (footer) */
-.grid-dark {
-  background-color: var(--navy);
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 46px 46px;
-}
-
-::selection {
-  background: var(--ice);
-  color: #fff;
-}
-
-/* ------------------------- National Snow theme -------------------------- */
 html {
   scroll-behavior: smooth;
 }
 
 .font-display {
-  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  font-family: "Young Serif", "Iowan Old Style", Georgia, serif;
+  letter-spacing: -0.018em;
+  font-weight: 400;
 }
 .font-script {
   font-family: "Pinyon Script", "Snell Roundhand", cursive;
@@ -236,19 +190,20 @@ html {
   font-family: "Caveat", "Segoe Script", cursive;
 }
 .font-mono2 {
-  font-family: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+  font-family: "Azeret Mono", ui-monospace, SFMono-Regular, monospace;
+  font-feature-settings: "ss01";
 }
 .font-ui {
-  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  font-family: "Onest", "Segoe UI", system-ui, sans-serif;
 }
 
-/* falling snow */
 .snowflake {
   position: absolute;
   top: -6vh;
   border-radius: 9999px;
-  background: #ffffff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  background: oklch(0.96 0.012 236);
+  box-shadow: 0 0 6px oklch(0.96 0.02 236 / 0.55);
+  pointer-events: none;
   animation: snowfall linear infinite;
   will-change: transform;
 }
@@ -258,24 +213,29 @@ html {
   }
 }
 
-/* dark blueprint grid (footer) */
 .paper-grid-dark {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    linear-gradient(oklch(0.84 0.06 236 / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(0.84 0.06 236 / 0.07) 1px, transparent 1px);
   background-size: 44px 44px;
 }
 
 ::selection {
-  background: #2e7ce6;
-  color: #fff;
+  background: var(--ice-hex);
+  color: oklch(0.98 0.01 88);
 }
 
-/* marquee */
 @keyframes marquee-scroll {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
 .marquee-track {
-  animation: marquee-scroll 28s linear infinite;
+  animation: marquee-scroll 32s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake,
+  .marquee-track {
+    animation: none;
+  }
 }
