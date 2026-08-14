@@ -309,7 +309,7 @@ function Hero() {
   const scrollPillOpacity = useTransform(p, [0, 0.15], [1, 0]);
 
   return (
-    <section ref={ref} id="top" className="relative h-[280vh]">
+    <section ref={ref} id="hero" className="relative h-[280vh]">
       <div className="sticky top-0 h-screen overflow-hidden">
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 hidden justify-center px-4 pt-4 md:flex">
           <div className="pointer-events-auto flex items-center gap-4 rounded-full border border-[oklch(0.27_0.04_250/0.08)] bg-[oklch(0.98_0.012_88/0.9)] px-4 py-2 text-[11px] text-[oklch(0.32_0.03_250)] shadow-sm">
@@ -339,7 +339,7 @@ function Hero() {
             <p className="font-mono2 mb-4 text-[10px] uppercase tracking-[0.2em] text-[oklch(0.46_0.03_250)]">
               Booking winter 2026/27 · Homes & lots from Caledon to the lake
             </p>
-            <h1
+            <h2
               className="font-display text-[7.2vw] leading-[0.92] tracking-tight text-balance sm:text-4xl md:text-5xl lg:text-[3.45rem]"
               style={{ color: INK }}
             >
@@ -352,7 +352,7 @@ function Hero() {
               >
                 cools.
               </span>
-            </h1>
+            </h2>
             <p className="font-ui mx-auto mt-4 max-w-[34ch] text-sm leading-relaxed text-[oklch(0.46_0.03_250)] text-pretty md:text-[15px]">
               National Snow Removal runs overnight routes out of Brampton. Driveways,
               plazas, and hospital bays across Peel and the GTA, on trigger, every storm.
@@ -398,13 +398,13 @@ function Hero() {
             style={{ y: bParallax }}
             className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
           >
-            <h1 className="font-display text-[13vw] leading-[0.92] tracking-tight text-[oklch(0.98_0.01_88)] drop-shadow-[0_4px_24px_oklch(0.18_0.04_250/0.55)] sm:text-7xl md:text-8xl">
+            <h2 className="font-display text-[13vw] leading-[0.92] tracking-tight text-[oklch(0.98_0.01_88)] drop-shadow-[0_4px_24px_oklch(0.18_0.04_250/0.55)] sm:text-7xl md:text-8xl">
               <WordReveal words={["Plow."]} progress={p} range={[0.5, 0.56]} />
               <br />
               <WordReveal words={["Shovel."]} progress={p} range={[0.56, 0.62]} />
               <br />
               <WordReveal words={["Salt."]} progress={p} range={[0.62, 0.68]} />
-            </h1>
+            </h2>
             <motion.p
               style={{
                 opacity: useTransform(p, [0.7, 0.78], [0, 1]),
@@ -703,8 +703,6 @@ const MAP_LABELS: MapLabel[] = [
   { text: "our plows run all night", x: 52, y: 96, kind: "note" },
 ];
 
-const MAP_ROUTE = "M 16 52 C 24 58, 32 62, 40 60 S 50 52, 58 44 S 66 52, 72 58 S 80 48, 88 36";
-
 function MapLabelChip({ label }: { label: MapLabel }) {
   if (label.kind === "hwy") {
     return (
@@ -938,15 +936,6 @@ function CoverageMap() {
             className="pointer-events-none absolute inset-0 z-[8] h-full w-full"
             aria-hidden
           >
-            <path
-              d={MAP_ROUTE}
-              fill="none"
-              stroke={TUNGSTEN}
-              strokeWidth="0.55"
-              strokeDasharray="1.6 1.1"
-              strokeLinecap="round"
-              opacity="0.85"
-            />
             {LOCATIONS.map((loc) => (
               <circle key={loc.name} cx={loc.pin.x} cy={loc.pin.y} r="0.7" fill={ICE} stroke="white" strokeWidth="0.25" />
             ))}
@@ -980,13 +969,13 @@ function CoverageMap() {
           <p className="font-mono2 mb-2 text-[11px] uppercase tracking-[0.22em] text-[oklch(0.48_0.03_250)]">
             Coverage · Oakville to Ajax
           </p>
-          <h2 className="font-display text-3xl leading-[1.05] tracking-tight md:text-[2.15rem]" style={{ color: INK }}>
+          <h1 className="font-display text-3xl leading-[1.05] tracking-tight md:text-[2.15rem]" style={{ color: INK }}>
             Homes, plazas & schools.{" "}
             <span className="font-script text-4xl md:text-[2.7rem]" style={{ color: ICE }}>
               If it snows,
             </span>{" "}
             we show up.
-          </h2>
+          </h1>
           <p className="font-hand mt-3 text-xl text-[oklch(0.48_0.03_250)]">keep scrolling, we will drive ↴</p>
           <p className="font-mono2 mt-3 border-t border-[oklch(0.27_0.04_250/0.1)] pt-3 text-[10px] uppercase tracking-[0.18em] text-[oklch(0.48_0.03_250)]">
             13 cities · Lake Ontario north to Caledon
@@ -998,7 +987,6 @@ function CoverageMap() {
           <ul className="space-y-1.5 text-[11px] text-[oklch(0.3_0.04_250)]">
             <li className="flex items-center gap-2"><span className="size-1.5 rounded-full" style={{ background: ICE }} /> City on the route</li>
             <li className="flex items-center gap-2"><span className="h-3 w-6 rounded-sm" style={{ background: NAVY }} /> 400-series / QEW</li>
-            <li className="flex items-center gap-2"><span className="h-2 w-6 border-t-2 border-dashed" style={{ borderColor: TUNGSTEN }} /> Overnight plow line</li>
             <li className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-[#2f7a4b]" /> GO Lakeshore</li>
             <li className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-[oklch(0.42_0.08_236)]" /> Lake Ontario</li>
           </ul>
@@ -1861,12 +1849,13 @@ function QuoteFooter() {
 export default function HomePage() {
   return (
     <main className="font-ui antialiased" style={{ background: PAPER, color: INK }}>
+      <span id="top" aria-hidden className="block h-0" />
       <FloatingNav />
+      <CoverageMap />
       <Hero />
       <ConditionsBanner />
       <Services />
       <Marquee />
-      <CoverageMap />
       <StatsBand />
       <Features />
       <Testimonials />
@@ -1874,13 +1863,6 @@ export default function HomePage() {
       <Pricing />
       <QuoteFooter />
       <QuoteDialog />
-      <a
-        href="#coverage"
-        className="fixed bottom-5 right-5 z-40 hidden size-11 items-center justify-center rounded-full border border-neutral-200 bg-white/80 shadow-lg backdrop-blur transition-transform hover:scale-105 lg:flex"
-        aria-label="Jump to coverage map"
-      >
-        <ArrowUpRight className="size-4 text-neutral-700" />
-      </a>
     </main>
   );
 }
