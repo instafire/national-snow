@@ -28,9 +28,9 @@ const ICE = "#2f78d4";
 
 export const QUOTE_EVENT = "ns:open-quote";
 
-/** Open the quote dialog from anywhere (nav, hero, pricing, cards). */
-export function openQuote(source = "cta") {
-  window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { source } }));
+/** Open the quote dialog from anywhere (nav, hero, pricing, cards, city maps). */
+export function openQuote(source = "cta", prefill?: { service?: string; city?: string }) {
+  window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { source, ...prefill } }));
 }
 
 type PropertyType = "residential" | "commercial" | "industrial" | "institutional";
@@ -92,7 +92,10 @@ export default function QuoteDialog() {
   const [estimate, setEstimate] = useState<{ low: number; high: number } | null>(null);
 
   useEffect(() => {
-    const onOpen = () => {
+    const onOpen = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string; service?: string; city?: string }>).detail;
+      if (detail?.service && SERVICE_OPTIONS.includes(detail.service)) setService(detail.service);
+      if (detail?.city) setCity(detail.city);
       setOpen(true);
       setStep(1);
       setDone(null);
@@ -184,7 +187,7 @@ export default function QuoteDialog() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-neutral-950/70 backdrop-blur-sm"
+            className="absolute inset-0 bg-neutral-950/45 backdrop-blur-[2px]"
           />
 
           <motion.div
@@ -196,7 +199,7 @@ export default function QuoteDialog() {
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 180, damping: 22 }}
-            className="relative z-10 max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-[#fdfaf3] shadow-2xl sm:rounded-[28px]"
+            className="glass-light-strong relative z-10 max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[28px] shadow-2xl sm:rounded-[28px]"
           >
             <button
               onClick={() => setOpen(false)}
@@ -218,23 +221,23 @@ export default function QuoteDialog() {
                   <Check className="size-8" strokeWidth={2.5} />
                 </motion.span>
                 <h3 className="font-display mt-6 text-3xl text-neutral-900">You're on the route.</h3>
-                <p className="font-ui mx-auto mt-3 max-w-sm text-sm leading-relaxed text-neutral-500">
+                <p className="font-ui mx-auto mt-3 max-w-sm text-sm leading-relaxed text-neutral-700">
                   Request <span className="font-mono2">#{String(done.id).padStart(4, "0")}</span> is in
                   our dispatch inbox. We'll call or email within one business day — sooner if a storm
                   is coming.
                 </p>
                 {done.high > 0 && (
                   <div className="mx-auto mt-6 w-fit rounded-2xl border border-neutral-200 bg-white px-6 py-4">
-                    <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-neutral-400">
+                    <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-neutral-700">
                       Ballpark for this setup
                     </p>
                     <p className="font-display mt-1 text-2xl text-neutral-900">
                       {money(done.low)} – {money(done.high)}
-                      <span className="font-ui text-sm text-neutral-400"> / season</span>
+                      <span className="font-ui text-sm text-neutral-700"> / season</span>
                     </p>
                   </div>
                 )}
-                <p className="font-hand mt-6 text-2xl text-neutral-400">
+                <p className="font-hand mt-6 text-2xl text-neutral-700">
                   now go put the shovel away
                 </p>
                 <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -262,7 +265,7 @@ export default function QuoteDialog() {
                     <Snowflake className="size-5" />
                   </span>
                   <div>
-                    <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-neutral-400">
+                    <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-neutral-700">
                       Free quote · No obligation
                     </p>
                     <h3 className="font-display text-2xl leading-tight text-neutral-900">
@@ -292,7 +295,7 @@ export default function QuoteDialog() {
                 {step === 1 ? (
                   <div className="mt-7">
                     <fieldset>
-                      <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-500">
+                      <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-700">
                         Property type
                       </legend>
                       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -325,7 +328,7 @@ export default function QuoteDialog() {
                     </fieldset>
 
                     <fieldset className="mt-5">
-                      <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-500">
+                      <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-700">
                         Size
                       </legend>
                       <div className="grid grid-cols-3 gap-2.5">
@@ -346,7 +349,7 @@ export default function QuoteDialog() {
                               <span className="font-ui block text-xs font-semibold text-neutral-800">
                                 {o.label}
                               </span>
-                              <span className="font-ui block text-[10px] leading-tight text-neutral-400">
+                              <span className="font-ui block text-[10px] leading-tight text-neutral-700">
                                 {o.hint}
                               </span>
                             </button>
@@ -356,7 +359,7 @@ export default function QuoteDialog() {
                     </fieldset>
 
                     <fieldset className="mt-5">
-                      <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-500">
+                      <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-700">
                         Service level
                       </legend>
                       <div className="flex flex-col gap-2">
@@ -378,7 +381,7 @@ export default function QuoteDialog() {
                                 <span className="font-ui block text-sm font-semibold text-neutral-800">
                                   {o.label}
                                 </span>
-                                <span className="font-ui block text-[11px] text-neutral-400">
+                                <span className="font-ui block text-[11px] text-neutral-700">
                                   {o.hint}
                                 </span>
                               </span>
@@ -402,7 +405,7 @@ export default function QuoteDialog() {
                         <span className="font-ui block text-sm font-semibold text-neutral-800">
                           Add salting & de-icing
                         </span>
-                        <span className="font-ui block text-[11px] text-neutral-400">
+                        <span className="font-ui block text-[11px] text-neutral-700">
                           Ice-melt on walkways and steps after every clear
                         </span>
                       </span>
@@ -448,7 +451,7 @@ export default function QuoteDialog() {
                       type="button"
                       onClick={() => setStep(2)}
                       className="font-ui mt-5 flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-110"
-                      style={{ background: ICE, boxShadow: `0 14px 32px -10px ${ICE}99` }}
+                      style={{ background: "#2569bd", boxShadow: `0 14px 32px -10px ${ICE}99` }}
                     >
                       Continue <ArrowRight className="size-4" />
                     </button>
@@ -461,14 +464,14 @@ export default function QuoteDialog() {
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Full name"
                         required
-                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-400"
+                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                       <input
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="Phone"
-                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-400"
+                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                     </div>
                     <input
@@ -477,20 +480,20 @@ export default function QuoteDialog() {
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
                       required
-                      className="font-ui rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-400"
+                      className="font-ui rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                     />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.6fr_1fr]">
                       <input
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                         placeholder="Street address"
-                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-400"
+                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                       <input
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
                         placeholder="City"
-                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-400"
+                        className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                     </div>
                     <select
@@ -509,11 +512,11 @@ export default function QuoteDialog() {
                       onChange={(e) => setMessage(e.target.value)}
                       rows={3}
                       placeholder="Anything we should know? Steep drive, corner lot, gate code…"
-                      className="font-ui resize-none rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-400"
+                      className="font-ui resize-none rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                     />
 
                     {estimate && (
-                      <p className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+                      <p className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-neutral-700">
                         Attached estimate · {money(estimate.low)}–{money(estimate.high)} / season
                       </p>
                     )}
@@ -546,7 +549,7 @@ export default function QuoteDialog() {
                         Send my request
                       </button>
                     </div>
-                    <p className="font-ui text-center text-[11px] text-neutral-400">
+                    <p className="font-ui text-center text-[11px] text-neutral-700">
                       No spam, no pressure. We only use this to send your quote.
                     </p>
                   </div>

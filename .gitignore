@@ -10,6 +10,19 @@ data/
 # Pre-redesign snapshot — superseded by git history
 .backup-pre-redesign/
 
+# Raw media sources and superseded assets (~196 MB). These are the inputs to the
+# tools/*.ps1 pipelines, not shipped files — the built output lives in public/
+# and IS tracked. Deliberately untracked so git history stays small; keep your
+# own backup of these folders, they cannot be recovered from the repo.
+pics/
+vids/
+media-archive/
+
+# Scratch output from the media pipelines
+.tmp-*/
+.tmp-*.mp4
+.tmp-*.png
+
 # Editor / OS cruft
 .DS_Store
 Thumbs.db

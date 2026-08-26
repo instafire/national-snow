@@ -92,9 +92,19 @@ api.post("/auth/signup", async (c) => {
   const res = db
     .query("INSERT INTO users (name, email, password_hash, role, phone) VALUES (?, ?, ?, 'customer', ?)")
     .run(name, email, hash, phone);
-  const token = createSession(Number(res.lastInsertRowid));
+  const userId = Number(res.lastInsertRowid);
+  const city = body.city ? String(body.city).trim().slice(0, 80) : "";
+  const address = body.address ? String(body.address).trim().slice(0, 200) : "";
+  if (city) {
+    db.run(
+      "INSERT INTO properties (user_id, label, address, city, property_type) VALUES (?, 'Home', ?, ?, 'residential')",
+      [userId, address || "Address to confirm", city]
+    );
+    db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
+  }
+  const token = createSession(userId);
   setSessionCookie(c, token);
-  return c.json({ user: { id: res.lastInsertRowid, name, email, role: "customer" } });
+  return c.json({ user: { id: userId, name, email, role: "customer" } });
 });
 
 api.post("/auth/login", async (c) => {
@@ -134,6 +144,103 @@ api.get("/auth/me", (c) => {
 api.get("/conditions", async (c) => {
   const data = await getConditions();
   return c.json(data, 200, { "Cache-Control": "public, max-age=300" });
+});
+
+const LANDMARK_CITY: Record<string, string> = {
+  Caledon: "Brampton",
+  Woodbridge: "Vaughan",
+  "Pearson YYZ": "Mississauga",
+  "Square One": "Mississauga",
+  "CN Tower · Downtown": "Toronto",
+  "York University": "North York",
+  "Hospital Row": "Toronto",
+  "Bridle Path": "Toronto",
+  "High Park": "Etobicoke",
+  "Scarborough Bluffs": "Scarborough",
+  "GO Lakeshore": "Toronto",
+  "Lake Ontario": "Toronto",
+  "our plows run all night": "Toronto",
+};
+
+const PLACE_COPY: Record<string, { title: string; body: string; service?: string }> = {
+  Caledon: { title: "Caledon routes", body: "Hill lots and long rural drives. Crews stage out of the Brampton yard before dawn.", service: "Driveway + walkway" },
+  Brampton: { title: "Brampton routes", body: "Our home yard. Residential and plaza routes roll from 30 Intermodal all night.", service: "Driveway + walkway" },
+  Vaughan: { title: "Vaughan routes", body: "Woodbridge to Thornhill. Lots and driveways on a 5 cm trigger.", service: "Driveway + walkway" },
+  Woodbridge: { title: "Woodbridge routes", body: "Covered on the Vaughan / Hwy 7 loop. Walkways and wide drives.", service: "Driveway + walkway" },
+  "Richmond Hill": { title: "Richmond Hill routes", body: "North-east loop with Markham. Priority before school-bus hours.", service: "Driveway + walkway" },
+  Oakville: { title: "Oakville routes", body: "Lakeshore west. We clear before the QEW commute starts.", service: "Driveway + walkway" },
+  Mississauga: { title: "Mississauga routes", body: "Square One, plazas and homes. Lots scraped before 6 a.m.", service: "Commercial lot" },
+  Etobicoke: { title: "Etobicoke routes", body: "West-end drives and High Park streets. Photo proof on every visit.", service: "Driveway + walkway" },
+  Toronto: { title: "Toronto routes", body: "Downtown to the Bluffs. Hospital bays stay on 24/7 watch.", service: "Seasonal contract" },
+  "North York": { title: "North York routes", body: "York U, school loops and condos. Bus loops first on school days.", service: "Driveway + walkway" },
+  Scarborough: { title: "Scarborough routes", body: "East-end plazas and homes out to the Bluffs.", service: "Driveway + walkway" },
+  Markham: { title: "Markham routes", body: "Hwy 7 campuses and lots. Shift-change clearing, logged every visit.", service: "Commercial lot" },
+  Ajax: { title: "Ajax routes", body: "East lakeshore. Last stop on the overnight run.", service: "Driveway + walkway" },
+  "Pearson YYZ": { title: "Pearson corridor", body: "Airport-west hotels, lots and shift parking. Priority when the 427 ices.", service: "Commercial lot" },
+  "Square One": { title: "Square One plazas", body: "Full-lot scrape before doors open. Loaders and sidewalk crews.", service: "Commercial lot" },
+  "CN Tower · Downtown": { title: "Downtown core", body: "Office walks, loading docks and Hospital Row. Zero-ice policy.", service: "Seasonal contract" },
+  "York University": { title: "Campus & schools", body: "Bus loops and walks on a 4 a.m. school-day trigger.", service: "Sidewalk clearing" },
+  "Hospital Row": { title: "Healthcare", body: "Ambulance bays and ER walks on 24/7 watch. We do not miss this route.", service: "Emergency / storm response" },
+  "Bridle Path": { title: "Private estates", body: "Gated drives and motor courts. White-glove crews, heated-surface care.", service: "Seasonal contract" },
+  "High Park": { title: "High Park streets", body: "West-end homes and side streets. Walkways and steps after every plow.", service: "Driveway + walkway" },
+  "Scarborough Bluffs": { title: "The Bluffs", body: "East lakeshore drives. Ice off the walks before the morning GO.", service: "Driveway + walkway" },
+  "GO Lakeshore": { title: "GO Lakeshore", body: "Station lots and the streets that feed them. Cleared before first train.", service: "Commercial lot" },
+  "Lake Ontario": { title: "Lake Ontario", body: "The south edge of every route. Lake-effect watches start here.", service: "Emergency / storm response" },
+  "our plows run all night": { title: "our plows run all night", body: "Overnight dispatch from the Brampton yard. Call the 24/7 line or send a storm request.", service: "Emergency / storm response" },
+};
+
+api.get("/map/place", async (c) => {
+  const name = String(c.req.query("name") || "").trim();
+  if (!name) return bad(c, "Missing place");
+  const conditions = await getConditions();
+  const mapped = LANDMARK_CITY[name] || name;
+  const forecast = conditions.cities.find((x) => x.city.toLowerCase() === mapped.toLowerCase()) ?? null;
+  const copy = PLACE_COPY[name] ?? {
+    title: name,
+    body: "This pin is on our overnight coverage. Ask for a quote and we will add it to a route.",
+    service: "Seasonal contract",
+  };
+  const user = getSessionUser(c);
+  let watched = false;
+  let myProperty: { id: number; label: string; address: string; city: string } | null = null;
+  if (user) {
+    watched = Boolean(db.query("SELECT id FROM city_watches WHERE user_id = ? AND city = ?").get(user.id, mapped));
+    myProperty =
+      (db
+        .query("SELECT id, label, address, city FROM properties WHERE user_id = ? AND city = ? COLLATE NOCASE ORDER BY id LIMIT 1")
+        .get(user.id, mapped) as any) ??
+      (db.query("SELECT id, label, address, city FROM properties WHERE user_id = ? ORDER BY id LIMIT 1").get(user.id) as any) ??
+      null;
+  }
+  return c.json({
+    name,
+    city: mapped,
+    forecast,
+    region: conditions.region,
+    copy,
+    watched,
+    myProperty,
+    signedIn: Boolean(user),
+  });
+});
+
+api.post("/map/watch", async (c) => {
+  const user = requireUser(c);
+  if (user instanceof Response) return user;
+  const body = await c.req.json().catch(() => ({}));
+  const city = String(body.city || "").trim();
+  if (!city) return bad(c, "Missing city");
+  db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [user.id, city]);
+  return c.json({ ok: true, watched: true });
+});
+
+api.delete("/map/watch", async (c) => {
+  const user = requireUser(c);
+  if (user instanceof Response) return user;
+  const body = await c.req.json().catch(() => ({}));
+  const city = String(body.city || "").trim();
+  db.run("DELETE FROM city_watches WHERE user_id = ? AND city = ?", [user.id, city]);
+  return c.json({ ok: true, watched: false });
 });
 
 /* --------------------------------- quotes --------------------------------- */

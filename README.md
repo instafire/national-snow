@@ -6,17 +6,48 @@ A snow-removal marketing site styled as a direct homage to zero.university's des
 
 ## Key files
 - `src/pages/home.tsx` — the entire site (all sections + scroll animations via `motion/react`)
-- `src/styles.css` — fonts, snowfall keyframes, paper/blueprint textures
-- `public/images/` — AI-generated assets (upscaled 2x): `hero-desk.webp` (overhead ops table), `mat-scene.webp` (cutting mat + property stickers), `snow-map.webp` (isometric winter town with plaza/houses/school/mansion/hospital/church), `paint-dawn|field|night.webp` (impressionist feature backdrops)
+- `src/styles.css` — fonts, snowfall keyframes, paper/blueprint textures, glass surfaces
+- `public/images/`, `public/videos/` — everything the site actually serves
+- `media-archive/` — assets that were superseded (old hero videos, replaced stills, unused
+  format variants). Kept on disk but outside `public/`, so they are not shipped: moving
+  them out cut `dist/` from 67.7 MB to 25.6 MB. `powershell -File tools/audit-media.ps1`
+  re-reports which files under `public/` no runtime code references (it understands the
+  dynamically built `/images/cities/${slug}.webp` paths); run it with `NS_ARCHIVE=1` to move
+  the unreferenced ones. To restore a file, move it back into the matching `public/` folder.
+- `public/images/` — live stills and posters. City plates live in `public/images/cities/`. Painted feature backdrops (`paint-dawn.webp`, `paint-field.webp`) were replaced by video and sit in `media-archive/`.
 
 ## Fonts (Google, via index.html)
 - Display serif: Playfair Display - Script accent: Pinyon Script - Handwritten annotations: Caveat - Mono labels: Space Mono - Body: Inter
 
 ## Scroll architecture
-- Hero: pinned 280vh scene - desk image scales/fades out as the mat scene fades in; headline sits on the paper in the desk image.
+- Hero: pinned 280vh scene that sits *after* the coverage map. Two scroll-driven video
+  scenes cross-fade, each its own full 10s take: scene A (`/videos/hero-worker.mp4`, worker
+  with a snowblower, plow truck behind) carries the main headline, scene B
+  (`/videos/hero-truck.mp4`, branded plow truck pulling back over the neighbourhood to the
+  skyline) carries "Plow. Shovel. Salt." Each player is played/paused from the scroll
+  progress and pauses entirely under `prefers-reduced-motion`. Regenerate every clip and
+  poster with `powershell -File tools/build-site-videos.ps1` (sources live in `vids/`;
+  strips audio, faststart). `NS_CLIP=storm-dispatch` rebuilds one file. Both hero scenes
+  carry a dark gradient scrim — the footage is bright snow and the white headlines drop
+  below AA without it.
+- Stats band: the box under the counters plays `/videos/yard-fleet.mp4` (crews checking
+  the fleet at the yard) via `InViewVideo`. It renders in a 768px box so it ships at
+  720p, and an `IntersectionObserver` starts it only once it is 25% on screen — it sits
+  mid-page, so autoplaying on load would cost bandwidth for a box many visitors never
+  reach. Under `prefers-reduced-motion` it stays on its poster frame.
 - Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
 - Coverage map: pinned 560vh section; a 2200px-wide map pans horizontally with scroll; 6 service cards (plaza, homes, school, estate, hospital, municipal) are pinned to map positions and slide up in sequence.
-- Features: three sticky 100vh panels (storm dispatch / plow & blow / salt & de-ice) with `clip-path` inset reveals.
+- Features: three full-bleed `VideoFeature` panels, each with its own 10s loop:
+  `StormFeature` (`/videos/storm-dispatch.mp4`, plow on a residential street, luma ~93/255),
+  GPS/proof (`/videos/visit-proof.mp4`, technician photographing the visit; source is
+  letterboxed 1920×864 so the build crops the bars), and pets/plants
+  (`/videos/pet-driveway.mp4`, retriever on a just-cleared walk). Each carries a diagonal
+  scrim so the light copy stays above AA; the floating cards stay opaque because their
+  dense 10–11px rows cannot hold contrast over moving footage. `InViewVideo` plays them
+  only while on screen.
+- `InViewVideo` is the shared player (stats band + the three feature panels): muted,
+  looping, `preload="metadata"`, started by an `IntersectionObserver` at 25% visibility and
+  paused when it leaves, and never started under `prefers-reduced-motion`.
 - Footer: email capture pill, page-curl spring in the top-right corner.
 
 Copy is original (the client's Figma file is private); section copy lives inline in `home.tsx` under clearly named section components for easy swap-in.
@@ -539,6 +570,35 @@ To publish your site publicly, use the **Publish button** in the Zo UI or explic
 
 The site exports `{ fetch, port }` from `server.ts` for Zo's deployment system. The same code runs in both dev and production - mode is controlled by `NODE_ENV`.
 
+## Glass popups (2026-08-25)
+
+Every floating panel on the marketing site is frosted glass so the map or artwork
+behind it stays visible. Four classes in `src/styles.css` carry the whole system —
+change the alpha there, not per component:
+
+| class | alpha | text | used by |
+| --- | --- | --- | --- |
+| `.glass-dark` | 0.40 | light | coverage heading panel, coverage location cards |
+| `.glass-dark-strong` | 0.62 | light | map pin labels, city-plate hotspot labels |
+| `.glass-light` | 0.50 | dark | hero yard chip |
+| `.glass-light-strong` | 0.68 | dark | floating nav, map city chips, city-scene nameplate / info panel, service popup, map portal sheet, quote dialog |
+
+Rules that keep this readable:
+
+- **Pick the variant from what is behind the panel, not from the palette.** Over the
+  night coverage map a light panel washes out to a mid grey and dark text collapses
+  (measured 2.18:1) — dark glass with light text there. Over the bright painted city
+  plates it is the reverse.
+- **Small text needs `text-neutral-700`** on a light glass panel; `-500`/`-600` fall
+  under 4.5:1 once the surface is translucent. Chips that sit on glass need their own
+  tint (`bg-[oklch(0.17_0.03_255/0.62)]`), not `bg-white/10`.
+- **Form controls stay opaque.** The quote dialog and yard sheet are glass panels, but
+  their inputs and option cards keep solid fills so values stay easy to read.
+- Verified by sampling composited pixels: for each text node the glyphs are hidden,
+  the pixels directly behind them are sampled on a grid, and the worst-case cell is
+  scored against the text colour. All surfaces above clear WCAG AA (4.5:1 body,
+  3:1 large) at their tightest measured point.
+
 ## Map rework (2026-08-12)
 
 - Coverage map uses the original `public/images/snow-map.webp` (3168x1344 isometric
@@ -550,3 +610,47 @@ The site exports `{ fetch, port }` from `server.ts` for Zo's deployment system. 
   `landmark` (white pill + lucide icon).
 - Location pins anchor to illustration features: 9%=west forest, 27%=mall lot,
   45%=homes, 61%=school, 77%=hospital, 91%=winding east road.
+
+## Per-city painted maps (2026-08-25)
+
+Clicking a city or landmark chip on the main coverage map opens that city's painted
+map as a **full-screen scene** that zooms out of the chip you clicked. The main map
+itself is unchanged. Each scene carries the services we sell in that city, pinned to
+the buildings they are sold against; clicking a pin opens a service popup with a
+prefilled quote CTA.
+
+- **Assets**: `public/images/cities/<slug>.webp` — 13 painted city panoramas at
+  2400x1008 (Oakville, Mississauga, Brampton, Caledon, Etobicoke, Woodbridge,
+  Vaughan, Toronto, North York, Richmond Hill, Markham, Scarborough, Ajax), plus
+  `<slug>-card.webp` at 840x353 used as the instant placeholder and the blurred
+  full-screen backdrop. Sources are the full-size originals in `pics/`; regenerate
+  both sizes with `powershell -File tools/build-city-images.ps1` (needs ffmpeg with
+  libwebp). Note `pics/Vaughn.jpg` ships as the correctly spelled `vaughan.webp`.
+- **Data**: `src/lib/city-maps.ts`
+  - `SERVICE_CATALOG` — the six services (`residential`, `commercial`, `salting`,
+    `sidewalk`, `storm`, `seasonal`) with blurb, three bullets, icon, accent, and the
+    `quote` string that matches the quote dialog's `SERVICE_OPTIONS` for prefill.
+  - `CITY_MAPS` — per city: slug, region label, alt text, decorative `labels`
+    (lake / rail / road / yard / landmark chips) and `hotspots`. A hotspot is a
+    service + the `building` it sits on + a city-specific `note`.
+  - All `x`/`y` are percentages **of the city plate**, so they scale with whatever
+    box the plate is rendered into. Chips within 14% of an edge anchor to that edge;
+    hotspot labels open left past 66% across (override with `side`).
+  - `plateCityFor()` / `cityMapFor()` resolve a clicked chip to a plate, including
+    landmark chips (Square One → Mississauga). Caledon and Woodbridge keep their own
+    plates while borrowing a neighbour's forecast, which the panel discloses.
+- **Scene**: `src/components/city-map.tsx` (`CityScene`)
+  - Entrance: the plate scales up from `transform-origin` set to the clicked chip's
+    viewport point, image settles from 1.1x, then landmark chips and hotspots arrive
+    in sequence. `prefers-reduced-motion` gets a plain cross-fade.
+  - The plate is **fitted, never cropped**, so hotspots always land on their
+    building. It sits between the nameplate and the info panel; when the screen is
+    too narrow the plate keeps a minimum height and the scene pans horizontally
+    (starting centred) instead of hiding pins.
+  - `ServicePopup` shows the service, the building, the city-specific note and the
+    bullets, and its CTA calls `openQuote(source, { service, city })`.
+  - Esc closes the popup first, then the scene; background scroll is locked.
+- **Wiring**: `openMapPlace(name, origin)` carries the clicked chip's centre point;
+  `map-portal.tsx` renders `CityScene` whenever the clicked label resolves to a
+  plate and falls back to the small sheet otherwise (the yard note, unmapped pins).
+  The forecast/watch/quote block renders inside the scene's bottom panel.

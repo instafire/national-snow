@@ -220,6 +220,51 @@ html {
   background-size: 44px 44px;
 }
 
+/* ---------------------------------- glass ---------------------------------- *
+ * Every floating panel on the site is frosted glass so the map / artwork behind
+ * it stays visible. Two variants, picked by what sits behind the panel:
+ *   .glass-dark  — over the night coverage map or a dimmed scrim; carries LIGHT text
+ *   .glass-light — over the bright painted city plates or photos; carries DARK text
+ * The alpha values are the most transparent that still clear WCAG AA for the text
+ * sizes we put on them (measured against the composited pixels, worst-case cell).
+ * The `-strong` variants are for form panels, where inputs need a calmer backdrop.
+ */
+.glass-dark,
+.glass-dark-strong,
+.glass-light,
+.glass-light-strong {
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+}
+.glass-dark {
+  background-color: oklch(0.19 0.035 255 / 0.4);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.14);
+}
+.glass-dark-strong {
+  background-color: oklch(0.18 0.035 255 / 0.62);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.14);
+}
+.glass-light {
+  background-color: oklch(0.99 0.012 88 / 0.5);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.5);
+}
+.glass-light-strong {
+  background-color: oklch(0.99 0.012 88 / 0.68);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.55);
+}
+
+/* Browsers without backdrop-filter get an opaque surface instead of soup. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-dark,
+  .glass-dark-strong {
+    background-color: oklch(0.19 0.035 255 / 0.92);
+  }
+  .glass-light,
+  .glass-light-strong {
+    background-color: oklch(0.99 0.012 88 / 0.95);
+  }
+}
+
 ::selection {
   background: var(--ice-hex);
   color: oklch(0.98 0.01 88);
