@@ -11,10 +11,8 @@ import {
 } from "@/lib/city-maps";
 import { useReducedMotion } from "@/lib/site-data";
 import { openQuote } from "@/components/quote-dialog";
+import { ICE, INK, TUNGSTEN } from "@/lib/brand";
 
-const ICE = "#2f78d4";
-const INK = "#1a2740";
-const TUNGSTEN = "#d4a04a";
 const PLATE_AR = 2400 / 1008;
 
 /** A landmark label painted onto a city plate. */

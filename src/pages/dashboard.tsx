@@ -21,9 +21,8 @@ import {
   Zap,
 } from "lucide-react";
 import { api, useSession } from "@/lib/api";
+import { ICE, NAVY } from "@/lib/brand";
 
-const ICE = "#2e7ce6";
-const NAVY = "#0b1a2c";
 
 type Alert = { id: number; title: string; message: string; severity: string; created_at: string };
 type Visit = {
@@ -225,7 +224,7 @@ export default function Dashboard() {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f1ea]">
+      <div className="flex min-h-screen items-center justify-center bg-[#f4efe4]">
         <Loader2 className="size-8 animate-spin text-neutral-400" />
       </div>
     );
@@ -236,9 +235,9 @@ export default function Dashboard() {
   const firstName = user.name.split(" ")[0];
 
   return (
-    <main className="min-h-screen bg-[#f4f1ea] text-neutral-900">
+    <main className="min-h-screen bg-[#f4efe4] text-neutral-900">
       {/* top bar */}
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-[#f4f1ea]/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-black/5 bg-[#f4efe4]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <a href="/" className="flex items-center gap-2.5">
             <span className="flex size-9 items-center justify-center rounded-lg text-white" style={{ background: ICE }}>
@@ -511,7 +510,7 @@ export default function Dashboard() {
                   <Mail className="size-4" /> Email the office
                 </a>
                 <a href="tel:18887007550" className="mt-2 flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white">
-                  <Phone className="size-4" /> 1 (888) 700-7550
+                  <Phone className="size-4" /> 1 (888) 707-8484
                 </a>
               </div>
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">

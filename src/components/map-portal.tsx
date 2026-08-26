@@ -18,10 +18,8 @@ import { api, useSession, type SessionUser } from "@/lib/api";
 import { openQuote } from "@/components/quote-dialog";
 import CityScene from "@/components/city-map";
 import { cityMapFor, plateCityFor } from "@/lib/city-maps";
+import { ICE, INK, TUNGSTEN } from "@/lib/brand";
 
-const ICE = "#2f78d4";
-const INK = "#1a2740";
-const TUNGSTEN = "#d4a04a";
 
 export const YARD_EVENT = "ns:open-yard";
 export const PLACE_EVENT = "ns:open-place";

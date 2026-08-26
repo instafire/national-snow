@@ -17,14 +17,26 @@ import {
   Users,
 } from "lucide-react";
 import { api, useSession } from "@/lib/api";
+import {
+  CONTRACT_STATUSES,
+  CONTRACT_STATUS_COLORS,
+  JOB_STATUSES,
+  JOB_STATUS_COLORS,
+  QUOTE_STATUSES,
+  QUOTE_STATUS_COLORS,
+  QUOTE_STATUS_HINTS,
+  isContractStatus,
+  type ContractStatus,
+  type JobStatus,
+  type QuoteStatus,
+} from "@/lib/statuses";
+import { ICE, NAVY } from "@/lib/brand";
 
-const ICE = "#2e7ce6";
-const NAVY = "#0b1a2c";
 
 type Quote = {
-  id: number; name: string; email: string; phone: string | null; address: string | null;
+  id: number; name: string | null; email: string; phone: string | null; address: string | null;
   city: string | null; property_type: string | null; service: string | null; message: string | null;
-  status: "new" | "contacted" | "booked" | "closed"; admin_notes: string | null; created_at: string;
+  status: QuoteStatus; admin_notes: string | null; created_at: string;
 };
 type Customer = {
   id: number; name: string; email: string; phone: string | null; created_at: string;
@@ -32,7 +44,7 @@ type Customer = {
   contracts: { id: number; plan: string; season: string; trigger_cm: number; response_hrs: number; status: string; price_cents: number; start_date: string | null; end_date: string | null; property_address: string | null }[];
 };
 type Job = {
-  id: number; service: string; status: "requested" | "scheduled" | "en_route" | "cleared";
+  id: number; service: string; status: JobStatus;
   crew: string | null; scheduled_for: string | null; cleared_at: string | null;
   photo_url: string | null; gps_note: string | null; created_at: string;
   customer_name: string; customer_email: string; label: string; address: string; city: string;
@@ -52,8 +64,6 @@ const TABS = [
   { id: "alerts", label: "Alerts", icon: Bell },
 ] as const;
 
-const QUOTE_STATUSES = ["new", "contacted", "booked", "closed"] as const;
-const JOB_STATUSES = ["requested", "scheduled", "en_route", "cleared"] as const;
 const PROOF_PHOTOS = ["/images/driveway-after.webp", "/images/work-1.webp", "/images/work-2.webp", "/images/work-3.webp", "/images/hero-day.webp"];
 
 function fmtDate(d: string | null | undefined, withTime = false) {
@@ -61,19 +71,13 @@ function fmtDate(d: string | null | undefined, withTime = false) {
   return new Date(d).toLocaleString("en-CA", { month: "short", day: "numeric", ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}) });
 }
 
-const quoteColors: Record<Quote["status"], string> = {
-  new: "#2e7ce6",
-  contacted: "#b07c00",
-  booked: "#1b7a3d",
-  closed: "#6b6255",
-};
+/** Quote forms only require an email, so `name` really can be empty. */
+function quoteName(q: Quote) {
+  return q.name?.trim() || q.email.split("@")[0] || "Unnamed request";
+}
 
-const jobColors: Record<Job["status"], string> = {
-  requested: "#6b6255",
-  scheduled: "#b07c00",
-  en_route: "#2e7ce6",
-  cleared: "#1b7a3d",
-};
+const quoteColors = QUOTE_STATUS_COLORS;
+const jobColors = JOB_STATUS_COLORS;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -99,6 +103,8 @@ export default function Admin() {
 
   const [jobForm, setJobForm] = useState({ property_id: "", service: "Plow + shovel visit", crew: "Route 6 — Marc's crew", scheduled_for: "" });
   const [alertForm, setAlertForm] = useState({ title: "", message: "", severity: "info" });
+  const [closingJob, setClosingJob] = useState<number | null>(null);
+  const [closeout, setCloseout] = useState({ photo: "", note: "" });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -122,7 +128,7 @@ export default function Admin() {
 
   if (loading || !user || user.role !== "admin") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f4f1ea]">
+      <div className="flex min-h-screen items-center justify-center bg-[#f4efe4]">
         <Loader2 className="size-8 animate-spin text-neutral-400" />
       </div>
     );
@@ -159,12 +165,28 @@ export default function Admin() {
     }
   }
 
-  async function setJobStatus(id: number, status: string) {
-    await api(`/api/admin/jobs/${id}`, {
-      method: "PATCH",
-      body: { status, ...(status === "cleared" ? { photo_url: PROOF_PHOTOS[0], gps_note: "GPS verified on site" } : {}) },
-    });
+  async function setJobStatus(id: number, status: JobStatus, extra?: { photo_url?: string | null; gps_note?: string | null }) {
+    await api(`/api/admin/jobs/${id}`, { method: "PATCH", body: { status, ...extra } });
     loadJobs(); loadOverview();
+  }
+
+  /**
+   * Clearing a job used to silently stamp on a stock photo and the words "GPS verified on
+   * site" — a claim nobody had made. Dispatch now has to supply the real proof, and both
+   * fields stay empty if they don't.
+   */
+  async function clearJob(id: number) {
+    setBusy(true);
+    try {
+      await setJobStatus(id, "cleared", {
+        photo_url: closeout.photo.trim() || null,
+        gps_note: closeout.note.trim() || null,
+      });
+      setClosingJob(null);
+      setCloseout({ photo: "", note: "" });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function postAlert(e: React.FormEvent) {
@@ -185,8 +207,8 @@ export default function Admin() {
   );
 
   return (
-    <main className="min-h-screen bg-[#f4f1ea] text-neutral-900">
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-[#0b1a2c] text-white">
+    <main className="min-h-screen bg-[#f4efe4] text-neutral-900">
+      <header className="sticky top-0 z-40 border-b border-black/5 bg-[#0d1726] text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <a href="/" className="flex items-center gap-2.5">
             <span className="flex size-9 items-center justify-center rounded-lg text-white" style={{ background: ICE }}>
@@ -279,7 +301,9 @@ export default function Admin() {
                   {overview?.recentQuotes.slice(0, 5).map((q) => (
                     <div key={q.id} className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{q.name} — {q.service ?? "General"}</p>
+                        <p className="truncate text-sm font-medium">
+                          {quoteName(q)} — {q.service ?? "General"}
+                        </p>
                         <p className="text-xs text-neutral-400">{q.city ?? "GTA"} · {fmtDate(q.created_at, true)}</p>
                       </div>
                       <span className="font-mono2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: quoteColors[q.status] }}>
@@ -310,12 +334,29 @@ export default function Admin() {
               <div key={q.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-lg font-semibold">{q.name}</p>
+                    <p className="text-lg font-semibold">
+                      {quoteName(q)}
+                      {!q.name?.trim() && (
+                        <span className="font-mono2 ml-2 align-middle text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">
+                          no name given
+                        </span>
+                      )}
+                    </p>
                     <p className="text-sm text-neutral-500">
-                      {q.email}{q.phone ? ` · ${q.phone}` : ""}
+                      <a href={`mailto:${q.email}`} className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500">
+                        {q.email}
+                      </a>
+                      {q.phone ? (
+                        <>
+                          {" · "}
+                          <a href={`tel:${q.phone.replace(/[^\d+]/g, "")}`} className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500">
+                            {q.phone}
+                          </a>
+                        </>
+                      ) : null}
                     </p>
                     {(q.address || q.city) && (
-                      <p className="mt-1 text-sm text-neutral-500">{q.address}{q.city ? `, ${q.city}` : ""}</p>
+                      <p className="mt-1 text-sm text-neutral-500">{q.address}{q.city ? `${q.address ? ", " : ""}${q.city}` : ""}</p>
                     )}
                   </div>
                   <span className="font-mono2 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white" style={{ background: quoteColors[q.status] }}>
@@ -328,15 +369,17 @@ export default function Admin() {
                   <span className="font-mono2 rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-400">{fmtDate(q.created_at, true)}</span>
                 </div>
                 {q.message && <p className="mt-3 rounded-xl bg-[#fdfaf3] p-4 text-sm text-neutral-700 ring-1 ring-black/5">{q.message}</p>}
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={`Set status for ${quoteName(q)}`}>
                   {QUOTE_STATUSES.map((s) => (
                     <button
                       key={s}
                       onClick={() => setQuoteStatus(q.id, s)}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition ${
-                        q.status === s ? "text-white" : "bg-neutral-100 text-neutral-500 hover:bg-neutral-200"
+                      aria-pressed={q.status === s}
+                      title={QUOTE_STATUS_HINTS[s]}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                        q.status === s ? "text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
                       }`}
-                      style={q.status === s ? { background: quoteColors[s] } : undefined}
+                      style={q.status === s ? { background: quoteColors[s], outlineColor: quoteColors[s] } : { outlineColor: ICE }}
                     >
                       {s}
                     </button>
@@ -404,7 +447,10 @@ export default function Admin() {
                     <div key={k.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                       <div className="flex items-center justify-between">
                         <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Contract · {k.property_address}</p>
-                        <span className="font-mono2 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: k.status === "active" ? "#1b7a3d" : "#6b6255" }}>
+                        <span
+                          className="font-mono2 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
+                          style={{ background: isContractStatus(k.status) ? CONTRACT_STATUS_COLORS[k.status] : "#6b6255" }}
+                        >
                           {k.status}
                         </span>
                       </div>
@@ -426,7 +472,7 @@ export default function Admin() {
                         </Field>
                         <Field label="Status">
                           <select className={inputCls} value={k.status} onChange={(e) => saveContract(k.id, { status: e.target.value })}>
-                            {["active", "pending", "paused", "ended"].map((s) => <option key={s}>{s}</option>)}
+                            {CONTRACT_STATUSES.map((s) => <option key={s}>{s}</option>)}
                           </select>
                         </Field>
                       </div>
@@ -502,13 +548,26 @@ export default function Admin() {
                       {j.status.replace("_", " ")}
                     </span>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`Status for job ${j.id}`}>
                     {JOB_STATUSES.map((s) => (
                       <button
                         key={s}
-                        onClick={() => setJobStatus(j.id, s)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition ${
-                          j.status === s ? "text-white" : "bg-neutral-100 text-neutral-500 hover:bg-neutral-200"
+                        onClick={() =>
+                          s === "cleared"
+                            ? (setClosingJob(j.id),
+                              // Only carry over existing proof when re-editing an already
+                              // cleared job. On an en-route job `gps_note` holds the crew's
+                              // progress note ("4 stops away"), which is not proof of service.
+                              setCloseout(
+                                j.status === "cleared"
+                                  ? { photo: j.photo_url ?? "", note: j.gps_note ?? "" }
+                                  : { photo: "", note: "" }
+                              ))
+                            : setJobStatus(j.id, s)
+                        }
+                        aria-pressed={j.status === s}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                          j.status === s ? "text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
                         }`}
                         style={j.status === s ? { background: jobColors[s] } : undefined}
                       >
@@ -517,6 +576,79 @@ export default function Admin() {
                       </button>
                     ))}
                   </div>
+
+                  {/* Proof of service, if dispatch attached any. */}
+                  {(j.photo_url || j.gps_note) && closingJob !== j.id && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#fdfaf3] p-3 ring-1 ring-black/5">
+                      {j.photo_url && (
+                        <img src={j.photo_url} alt={`Proof of service at ${j.address}`} className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-black/10" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">Proof of service</p>
+                        <p className="text-sm text-neutral-600">{j.gps_note || "Photo attached, no location note."}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {closingJob === j.id && (
+                    <div className="mt-3 space-y-3 rounded-xl bg-[#fdfaf3] p-4 ring-1 ring-black/5">
+                      <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Close out the visit</p>
+                      <div>
+                        <span className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">Proof photo</span>
+                        <div className="mt-1.5 flex flex-wrap gap-2">
+                          {PROOF_PHOTOS.map((p) => (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() => setCloseout((c) => ({ ...c, photo: c.photo === p ? "" : p }))}
+                              aria-pressed={closeout.photo === p}
+                              aria-label={`Use ${p.split("/").pop()} as proof photo`}
+                              className="rounded-lg ring-offset-2 transition focus-visible:outline-2 focus-visible:outline-offset-2"
+                              style={{ boxShadow: closeout.photo === p ? `0 0 0 2px ${ICE}` : "0 0 0 1px rgba(0,0,0,.1)" }}
+                            >
+                              <img src={p} alt="" className="size-14 rounded-lg object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          className={`${inputCls} mt-2`}
+                          value={closeout.photo}
+                          onChange={(e) => setCloseout((c) => ({ ...c, photo: e.target.value }))}
+                          placeholder="…or paste a photo URL from the crew"
+                        />
+                      </div>
+                      <Field label="Location note (optional)">
+                        <input
+                          className={inputCls}
+                          value={closeout.note}
+                          onChange={(e) => setCloseout((c) => ({ ...c, note: e.target.value }))}
+                          placeholder="e.g. Crew GPS ping 06:12, driveway + walkway"
+                        />
+                      </Field>
+                      <p className="text-xs text-neutral-500">
+                        Leave both blank to close the job without proof — the customer will see the visit with no photo.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => clearJob(j.id)}
+                          disabled={busy}
+                          className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+                          style={{ background: jobColors.cleared }}
+                        >
+                          {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+                          Mark cleared
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setClosingJob(null)}
+                          className="rounded-xl bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-600 hover:bg-neutral-200"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
               {jobs?.length === 0 && <p className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 ring-1 ring-black/5">No jobs on the board.</p>}

@@ -53,12 +53,8 @@ import QuoteDialog, { openQuote } from "@/components/quote-dialog";
 import MapPortal, { openMapPlace, openYardHome } from "@/components/map-portal";
 import SubscribePill from "@/components/subscribe-pill";
 import ConditionsBanner from "@/components/conditions-banner";
+import { ICE, INK, NAVY, PAPER, TUNGSTEN } from "@/lib/brand";
 
-const ICE = "#2f78d4";
-const INK = "#1a2740";
-const NAVY = "#0d1726";
-const PAPER = "#f4efe4";
-const TUNGSTEN = "#d4a04a";
 
 /* ---------------------------------- utils --------------------------------- */
 

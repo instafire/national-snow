@@ -11,8 +11,8 @@ import { motion } from "motion/react";
 import { CloudSnow, Snowflake, Thermometer, Wind, Clock } from "lucide-react";
 import { useConditions } from "@/lib/site-data";
 import { openQuote } from "@/components/quote-dialog";
+import { ICE } from "@/lib/brand";
 
-const ICE = "#2f78d4";
 
 const STATUS_STYLE: Record<
   string,

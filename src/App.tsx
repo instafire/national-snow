@@ -5,6 +5,7 @@ import AuthPage from "./pages/auth";
 
 import DashboardPage from "./pages/dashboard";
 import AdminPage from "./pages/admin";
+import NotFound from "./pages/not-found";
 import { ThemeProvider } from "@/components/theme-provider";
 
 export default function App() {
@@ -18,6 +19,8 @@ export default function App() {
           <Route path="/signup" element={<AuthPage mode="signup" />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/admin" element={<AdminPage />} />
+          {/* Catch-all — without this an unmatched URL rendered a blank white page. */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </ThemeProvider>

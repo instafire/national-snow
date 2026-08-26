@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Loader2, Lock, Mail, Phone, Snowflake, User } from "lucide-react";
 import { api, useSession } from "@/lib/api";
+import { ICE, NAVY } from "@/lib/brand";
 
-const ICE = "#2e7ce6";
-const NAVY = "#0b1a2c";
 
 export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const isSignup = mode === "signup";
@@ -42,7 +41,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
     <main
       className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-16"
       style={{
-        background: `linear-gradient(rgba(11,26,44,0.88), rgba(11,26,44,0.94)), url("/images/hero-night.webp") center/cover`,
+        background: `linear-gradient(${NAVY}e0, ${NAVY}f0), url("/images/hero-night.webp") center/cover`,
       }}
     >
       <div className="paper-grid-dark absolute inset-0 opacity-40" />
@@ -53,10 +52,12 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="relative w-full max-w-md"
       >
-        <div className="pointer-events-none absolute -inset-x-6 -top-8 z-10 flex justify-center">
-          <div className="h-10 w-40 rotate-[-2deg] rounded-[2px] bg-white/30 shadow-md backdrop-blur-sm" />
-        </div>
-
+        {/*
+          There used to be a "masking tape" strip pinned above this card. Nothing else on the
+          site uses that motif — the analog feel comes from the paper palette, the grid texture
+          and the `font-hand` note below — so on a 26px-radius card it just rendered as a grey
+          slab overhanging the corners. Removed; the card's own shadow lifts it fine.
+        */}
         <div className="rounded-[26px] bg-[#fdfaf3] p-8 shadow-2xl ring-1 ring-black/10 sm:p-10">
           <a href="/" className="font-mono2 mb-8 inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-neutral-500 hover:text-neutral-800">
             <ArrowLeft className="size-3.5" /> Back to site

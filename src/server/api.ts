@@ -3,6 +3,14 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Context } from "hono";
 import { db, seed } from "./db";
 import { getConditions, seasonInfo } from "./weather";
+import {
+  CONTRACT_STATUSES,
+  JOB_STATUSES,
+  QUOTE_STATUSES,
+  isContractStatus,
+  isJobStatus,
+  isQuoteStatus,
+} from "../lib/statuses";
 
 seed();
 
@@ -516,8 +524,9 @@ api.patch("/admin/quotes/:id", async (c) => {
   const id = Number(c.req.param("id"));
   const body = await c.req.json().catch(() => ({}));
   const status = String(body.status || "");
-  const allowed = ["new", "contacted", "quoted", "won", "lost"];
-  if (!allowed.includes(status)) return bad(c, "Invalid status");
+  if (!isQuoteStatus(status)) {
+    return bad(c, `Invalid status. Expected one of: ${QUOTE_STATUSES.join(", ")}`);
+  }
   db.run("UPDATE quotes SET status = ?, admin_notes = COALESCE(?, admin_notes) WHERE id = ?", [
     status,
     body.admin_notes ? String(body.admin_notes) : null,
@@ -556,11 +565,18 @@ api.patch("/admin/contracts/:id", async (c) => {
   if (!cur) return bad(c, "Contract not found", 404);
   const trigger = body.trigger_cm != null ? Math.max(1, Math.min(15, Number(body.trigger_cm))) : cur.trigger_cm;
   const response = body.response_hrs != null ? Math.max(1, Math.min(24, Number(body.response_hrs))) : cur.response_hrs;
-  const status = ["active", "paused", "ended"].includes(String(body.status)) ? String(body.status) : cur.status;
+  const status = isContractStatus(body.status) ? body.status : cur.status;
   const price = body.price_cents != null ? Math.max(0, Math.round(Number(body.price_cents))) : cur.price_cents;
-  db.run("UPDATE contracts SET trigger_cm = ?, response_hrs = ?, status = ?, price_cents = ? WHERE id = ?", [
-    trigger, response, status, price, id,
-  ]);
+  // plan / season / dates are free text the admin can correct — they were previously
+  // accepted by the UI but dropped here, so edits silently did nothing.
+  const plan = body.plan != null ? String(body.plan).trim().slice(0, 80) || cur.plan : cur.plan;
+  const season = body.season != null ? String(body.season).trim().slice(0, 40) || cur.season : cur.season;
+  const startDate = body.start_date !== undefined ? (body.start_date ? String(body.start_date).slice(0, 10) : null) : cur.start_date;
+  const endDate = body.end_date !== undefined ? (body.end_date ? String(body.end_date).slice(0, 10) : null) : cur.end_date;
+  db.run(
+    "UPDATE contracts SET plan = ?, season = ?, trigger_cm = ?, response_hrs = ?, status = ?, price_cents = ?, start_date = ?, end_date = ? WHERE id = ?",
+    [plan, season, trigger, response, status, price, startDate, endDate, id]
+  );
   return c.json({ ok: true });
 });
 
@@ -614,8 +630,6 @@ api.post("/admin/jobs", async (c) => {
   return c.json({ ok: true, id: Number(res.lastInsertRowid) });
 });
 
-const JOB_FLOW = ["requested", "scheduled", "en_route", "cleared"] as const;
-
 api.patch("/admin/jobs/:id", async (c) => {
   const user = requireAdmin(c);
   if (user instanceof Response) return user;
@@ -623,7 +637,7 @@ api.patch("/admin/jobs/:id", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const cur = db.query("SELECT * FROM visits WHERE id = ?").get(id) as any;
   if (!cur) return bad(c, "Job not found", 404);
-  const status = JOB_FLOW.includes(body.status) ? body.status : cur.status;
+  const status = isJobStatus(body.status) ? body.status : cur.status;
   const photo = body.photo_url !== undefined ? String(body.photo_url).slice(0, 300) : cur.photo_url;
   const gps = body.gps_note !== undefined ? String(body.gps_note).slice(0, 200) : cur.gps_note;
   const clearedAt =

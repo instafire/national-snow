@@ -23,8 +23,8 @@ import {
   Snowflake,
   X,
 } from "lucide-react";
+import { ICE } from "@/lib/brand";
 
-const ICE = "#2f78d4";
 
 export const QUOTE_EVENT = "ns:open-quote";
 
