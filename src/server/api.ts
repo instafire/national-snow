@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Context } from "hono";
 import { db, seed } from "./db";
+import { COMPANY_STATS, yearsRunning } from "../lib/company";
 import { getConditions, seasonInfo } from "./weather";
 import {
   CONTRACT_STATUSES,
@@ -369,19 +370,28 @@ api.post("/quotes", async (c) => {
  * Public stats for the homepage band. Real counts from the DB, floored at the
  * company's published baselines so an empty dev database never shows "0 clients".
  */
+/**
+ * Public: headline figures, plus live operational counts.
+ *
+ * This used to return `Math.max(realCount, 500)` and friends, so invented marketing numbers
+ * (500 clients, 12,000 visits, 120 contracts, 11 cities, "since 2011") looked like query
+ * results — and contradicted the homepage's own 400+/20+/30+/14+. The owner-confirmed figures
+ * now come from the same constant the page reads; the DB counts are reported separately and
+ * unpadded, so they can be trusted for what they are.
+ */
 api.get("/site/stats", (c) => {
   const one = (sql: string) => ((db.query(sql).get() as any)?.c as number) ?? 0;
-  const clients = one("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'");
-  const cleared = one("SELECT COUNT(*) AS c FROM visits WHERE status = 'cleared'");
-  const contracts = one("SELECT COUNT(*) AS c FROM contracts WHERE status = 'active'");
   return c.json({
     stats: {
-      clients: Math.max(clients, 500),
-      visits: Math.max(cleared, 12000),
-      contracts: Math.max(contracts, 120),
-      cities: 11,
-      responseHrs: 2,
-      yearsRunning: new Date().getFullYear() - 2011,
+      residentialProperties: COMPANY_STATS.residentialProperties,
+      commercialLocations: COMPANY_STATS.commercialLocations,
+      employees: COMPANY_STATS.employees,
+      yearsRunning: yearsRunning(),
+    },
+    live: {
+      customers: one("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'"),
+      clearedVisits: one("SELECT COUNT(*) AS c FROM visits WHERE status = 'cleared'"),
+      activeContracts: one("SELECT COUNT(*) AS c FROM contracts WHERE status = 'active'"),
     },
     season: seasonInfo(),
   });
@@ -399,7 +409,9 @@ api.get("/site/reviews", (c) => {
     reviews,
     summary: {
       count: agg?.c ?? 0,
-      average: agg?.avg ? Math.round(agg.avg * 10) / 10 : 5,
+      // Was `: 5` — an empty table reported a perfect 5.0 rating off zero reviews. Null means
+      // "no rating yet" so callers render nothing rather than an invented score.
+      average: agg?.avg ? Math.round(agg.avg * 10) / 10 : null,
     },
   });
 });

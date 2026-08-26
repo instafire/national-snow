@@ -120,50 +120,6 @@ CREATE INDEX IF NOT EXISTS idx_quotes_status ON quotes(status);
 CREATE INDEX IF NOT EXISTS idx_city_watches_user ON city_watches(user_id);
 `);
 
-/** Reviews and subscribers seed independently of the main user seed. */
-function seedReviews() {
-  const { c } = db.query("SELECT COUNT(*) AS c FROM reviews").get() as { c: number };
-  if (c > 0) return;
-  const ins = db.prepare(
-    "INSERT INTO reviews (name, city, rating, body, approved, created_at) VALUES (?, ?, ?, ?, 1, datetime('now', ?))"
-  );
-  ins.run(
-    "John S.",
-    "Markham",
-    5,
-    "They cleared our entire lot before 6 a.m. \u2014 two storms in a row. Zero downtime for our tenants.",
-    "-40 days"
-  );
-  ins.run(
-    "Priya K.",
-    "Scarborough",
-    5,
-    "I stopped setting a 5 a.m. alarm. Driveway, walkway and steps were already done and salted.",
-    "-52 days"
-  );
-  ins.run(
-    "Dana W.",
-    "Toronto",
-    5,
-    "Steep townhouse drive that two other companies turned down. National Snow handled it all winter.",
-    "-66 days"
-  );
-  ins.run(
-    "Marc L.",
-    "Mississauga",
-    5,
-    "The photo after every visit is the part I did not expect. I always know it actually got done.",
-    "-71 days"
-  );
-  ins.run(
-    "Grace T.",
-    "Vaughan",
-    5,
-    "Called during a 15 cm storm at 11 p.m. A truck was on my street inside the hour.",
-    "-88 days"
-  );
-}
-
 export function seedIfEmpty() {
   const userCount = db.query("SELECT COUNT(*) AS c FROM users").get() as { c: number };
   if (userCount.c > 0) return;
@@ -224,6 +180,14 @@ function pruneSessions() {
 
 export function seed() {
   seedIfEmpty();
-  seedReviews();
+  /*
+   * Reviews are deliberately not seeded. This used to insert five invented five-star
+   * testimonials (Priya K. / Scarborough, Dana W. / Toronto, Marc L. / Mississauga,
+   * Grace T. / Vaughan, plus a duplicate John S.) with made-up quotes, back-dated
+   * timestamps and approved = 1, so any deployment served them from /api/site/reviews as
+   * genuine customer feedback. The owner confirmed on 2026-08-26 that the three
+   * testimonials on the marketing page are the real ones and these were not. The table
+   * stays so real reviews can be added; nothing is written to it automatically.
+   */
   pruneSessions();
 }

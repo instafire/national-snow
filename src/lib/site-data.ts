@@ -27,13 +27,22 @@ export type Conditions = {
   };
 };
 
+/**
+ * Owner-confirmed headline figures, mirrored from `@/lib/company` by `/api/site/stats`.
+ * `live` holds real, unpadded database counts — useful for an internal dashboard, but not
+ * the same thing as the marketing figures, so the two are kept apart.
+ */
 export type SiteStats = {
-  clients: number;
-  visits: number;
-  contracts: number;
-  cities: number;
-  responseHrs: number;
+  residentialProperties: number;
+  commercialLocations: number;
+  employees: number;
   yearsRunning: number;
+};
+
+export type LiveCounts = {
+  customers: number;
+  clearedVisits: number;
+  activeContracts: number;
 };
 
 export type Review = {
@@ -93,10 +102,10 @@ export function useSiteStats() {
 }
 
 export function useReviews() {
-  const [data, setData] = useState<{ reviews: Review[]; summary: { count: number; average: number } } | null>(null);
+  const [data, setData] = useState<{ reviews: Review[]; summary: { count: number; average: number | null } } | null>(null);
   useEffect(() => {
     let alive = true;
-    api<{ reviews: Review[]; summary: { count: number; average: number } }>("/api/site/reviews")
+    api<{ reviews: Review[]; summary: { count: number; average: number | null } }>("/api/site/reviews")
       .then((d) => {
         if (alive) setData(d);
       })
