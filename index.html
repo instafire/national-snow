@@ -4,17 +4,172 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#0d1726" />
+
+    <title>National Snow Removal — Peel Region &amp; the GTA, cleared before dawn</title>
     <meta
       name="description"
       content="National Snow Removal — fast, professional snow clearing for homes and businesses across Peel Region & the GTA. Residential & commercial plowing, salting & de-icing, 24/7 storm response. Call 1 (888) 707-8484."
     />
+    <link rel="canonical" href="https://nationalsnowremoval.ca/" />
+
+    <!--
+      Social cards. /images/og-cover.jpg is generated from src/og-cover.html (rendered at
+      1200x630) so the card uses the site's real fonts and palette and can be regenerated
+      whenever the brand changes. Absolute URLs are required here — Facebook, LinkedIn,
+      iMessage and Slack all refuse to resolve a relative og:image.
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="National Snow Removal" />
+    <meta property="og:url" content="https://nationalsnowremoval.ca/" />
+    <meta
+      property="og:title"
+      content="National Snow Removal — Peel Region &amp; the GTA, cleared before dawn"
+    />
+    <meta
+      property="og:description"
+      content="Residential and commercial snow clearing, salting and 24/7 storm response across Peel Region and the GTA — with photo proof after every visit."
+    />
+    <meta property="og:image" content="https://nationalsnowremoval.ca/images/og-cover.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A snow-covered residential street at night above the words “Cleared before dawn.”"
+    />
+    <meta property="og:locale" content="en_CA" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="National Snow Removal — Peel Region &amp; the GTA, cleared before dawn"
+    />
+    <meta
+      name="twitter:description"
+      content="Residential and commercial snow clearing, salting and 24/7 storm response across Peel Region and the GTA — with photo proof after every visit."
+    />
+    <meta name="twitter:image" content="https://nationalsnowremoval.ca/images/og-cover.jpg" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@400;500;700&family=Caveat:wght@500;600;700&family=Onest:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Pinyon+Script&family=Young+Serif&display=swap"
       rel="stylesheet"
     />
-    <title>National Snow Removal — Peel Region & the GTA, cleared before dawn</title>
+
+    <!--
+      Structured data. Every value below is either a real CONTACT detail from src/lib/brand.ts
+      or a real entry from src/lib/city-maps.ts. Deliberately absent: aggregateRating (the
+      review count isn't confirmed yet), openingHours and priceRange (unknown). Publishing a
+      rating we can't substantiate is a manual-action risk, not just a factual one.
+    -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "LocalBusiness",
+        "@id": "https://nationalsnowremoval.ca/#business",
+        "name": "National Snow Removal",
+        "url": "https://nationalsnowremoval.ca/",
+        "image": "https://nationalsnowremoval.ca/images/og-cover.jpg",
+        "description": "Residential and commercial snow clearing, salting and de-icing, and 24/7 storm response across Peel Region and the Greater Toronto Area.",
+        "telephone": "+1-888-707-8484",
+        "email": "info@nationalsnowremoval.ca",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "30 Intermodal Dr, Unit 8",
+          "addressLocality": "Brampton",
+          "addressRegion": "ON",
+          "addressCountry": "CA"
+        },
+        "areaServed": [
+          { "@type": "City", "name": "Brampton" },
+          { "@type": "City", "name": "Mississauga" },
+          { "@type": "City", "name": "Caledon" },
+          { "@type": "City", "name": "Oakville" },
+          { "@type": "City", "name": "Toronto" },
+          { "@type": "City", "name": "Etobicoke" },
+          { "@type": "City", "name": "Vaughan" },
+          { "@type": "City", "name": "Woodbridge" },
+          { "@type": "City", "name": "Markham" },
+          { "@type": "City", "name": "Scarborough" },
+          { "@type": "City", "name": "Ajax" }
+        ],
+        "hasOfferCatalog": {
+          "@type": "OfferCatalog",
+          "name": "Snow and ice management",
+          "itemListElement": [
+            {
+              "@type": "Offer",
+              "itemOffered": { "@type": "Service", "name": "Residential Snow Removal" }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": { "@type": "Service", "name": "Commercial Snow Plowing" }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": { "@type": "Service", "name": "Salting & De-Icing" }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": { "@type": "Service", "name": "Sidewalk & Walkway Clearing" }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": { "@type": "Service", "name": "24/7 Storm Response" }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": { "@type": "Service", "name": "Seasonal Contracts" }
+            }
+          ]
+        }
+      }
+    </script>
+
+    <!-- Mirrors the four Q&As in the page's FAQ section (src/pages/home.tsx). Keep in sync.
+         useDocumentHead detaches this on the portal routes, which have no FAQ to describe. -->
+    <script type="application/ld+json" id="ld-faq">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What areas do you serve?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Residential focus is Peel: Brampton, Mississauga, and Caledon. Commercial crews run the wider GTA, including Toronto, Etobicoke, Vaughan, Woodbridge, and North York."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How fast can you clear after a storm?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "We aim to begin service within 2 to 4 hours after snowfall ends, sooner for contract clients."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Will you damage my driveway or landscaping?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. We use plastic-edge blades, rubber paddles, and eco-friendly salt to protect your property."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I get a quote?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Use the form on the homepage or call us. We will measure your property online and send a flat-rate quote within the hour."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

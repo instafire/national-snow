@@ -36,6 +36,7 @@ import { SegmentedControl } from "@/components/kit/segmented-control";
 import { Spinner } from "@/components/kit/spinner";
 import { ThemedSurface } from "@/components/kit/themed-surface";
 import { Tooltip } from "@/components/kit/tooltip";
+import { useDocumentHead } from "@/lib/head";
 
 function Section({
   id,
@@ -67,6 +68,7 @@ function Section({
  */
 export default function DesignKitDemo() {
   const [view, setView] = useState<"grid" | "list" | "detail">("grid");
+  useDocumentHead({ title: "Design kit", path: "/_design", noindex: true });
 
   return (
     <main className="min-h-screen bg-background px-6 py-12 text-foreground">

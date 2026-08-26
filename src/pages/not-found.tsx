@@ -1,5 +1,6 @@
 import { ArrowLeft, Phone, Snowflake } from "lucide-react";
 import { CONTACT, ICE, NAVY } from "@/lib/brand";
+import { useDocumentHead } from "@/lib/head";
 
 /**
  * Catch-all route. Any unmatched URL used to render a completely blank white page —
@@ -7,6 +8,8 @@ import { CONTACT, ICE, NAVY } from "@/lib/brand";
  * nothing at all and no way back.
  */
 export default function NotFound() {
+  useDocumentHead({ title: "Page not found", noindex: true });
+
   return (
     <main
       className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-16 text-white"

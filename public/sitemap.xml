@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Only the public marketing page belongs in here. The portal, admin console and the
+  design kit are all disallowed in robots.txt, so listing them would be contradictory.
+  The homepage is a single long scroll — its sections are in-page anchors, and crawlers
+  discard URL fragments in a sitemap, so there is nothing else to list.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://nationalsnowremoval.ca/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

@@ -34,6 +34,7 @@ import {
   type QuoteStatus,
 } from "@/lib/statuses";
 import { ICE, NAVY } from "@/lib/brand";
+import { useDocumentHead } from "@/lib/head";
 
 
 type Quote = {
@@ -97,6 +98,7 @@ export default function Admin() {
   const { user, loading, logout } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
   const isAdmin = !!user && user.role === "admin";
+  useDocumentHead({ title: "Admin console", path: "/admin", noindex: true });
 
   // Only fetch once we know we're an authorised admin — otherwise every list would fire a
   // request that 401s before the session has even resolved.

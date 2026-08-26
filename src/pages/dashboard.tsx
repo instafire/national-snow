@@ -23,6 +23,7 @@ import {
 import { ApiError, api, errorMessage, useLoader, useSession } from "@/lib/api";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/states";
 import { CONTACT, ICE, NAVY } from "@/lib/brand";
+import { useDocumentHead } from "@/lib/head";
 
 
 type Alert = { id: number; title: string; message: string; severity: string; created_at: string };
@@ -200,6 +201,7 @@ function TrackingMap({ active, property }: { active: Visit | null; property: Pro
 export default function Dashboard() {
   const { user, loading, logout } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
+  useDocumentHead({ title: "Customer portal", path: "/dashboard", noindex: true });
   // Don't fire /api/dashboard until we know there's a session — it would 401 otherwise.
   const dash = useLoader<DashboardData>(user ? "/api/dashboard" : null);
   const data = dash.data;

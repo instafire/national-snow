@@ -1,0 +1,14 @@
+# National Snow Removal
+# The portal and admin console are behind a login and hold customer data —
+# keep them out of search results entirely.
+
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /signup
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /_design
+Disallow: /api/
+
+Sitemap: https://nationalsnowremoval.ca/sitemap.xml

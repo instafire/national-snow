@@ -3,11 +3,22 @@ import { motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Loader2, Lock, Mail, Phone, Snowflake, User } from "lucide-react";
 import { api, useSession } from "@/lib/api";
 import { ICE, NAVY } from "@/lib/brand";
+import { useDocumentHead } from "@/lib/head";
 
 
 export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const isSignup = mode === "signup";
   const { user, loading: sessionLoading } = useSession();
+
+  useDocumentHead({
+    title: isSignup ? "Create your account" : "Sign in",
+    description: isSignup
+      ? "Create a National Snow Removal account to track visits, view photo proof and manage your seasonal contract."
+      : "Sign in to your National Snow Removal customer portal.",
+    path: isSignup ? "/signup" : "/login",
+    noindex: true,
+  });
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
