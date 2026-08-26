@@ -334,7 +334,16 @@ function Hero() {
             <span aria-hidden className="h-3 w-px bg-[oklch(0.27_0.04_250/0.12)]" />
             <span>30 Intermodal Dr, Unit 8</span>
             <span aria-hidden className="h-3 w-px bg-[oklch(0.27_0.04_250/0.12)]" />
-            <a href={CONTACT.phoneHref} className="inline-flex items-center gap-1.5 font-medium">
+            {/*
+              -my-1.5 py-1.5: the text is 11px, so the anchor's own box was 17px tall — under the
+              24px minimum for a tap target, and this is the one-tap "call us" on a site people
+              open on a phone during a storm. The negative margin absorbs the padding so the pill
+              doesn't grow.
+            */}
+            <a
+              href={CONTACT.phoneHref}
+              className="focus-visible:ring-ring/60 -my-1.5 inline-flex items-center gap-1.5 rounded-full py-1.5 font-medium hover:underline focus-visible:outline-none focus-visible:ring-2"
+            >
               <Phone className="size-3" style={{ color: ICE }} />
               {CONTACT.phone}
             </a>
@@ -481,6 +490,43 @@ function Hero() {
 
 /* -------------------------------- services --------------------------------- */
 
+/**
+ * The hand-written line that introduces a section.
+ *
+ * Four sections hand-rolled this with the same copy-pasted animation props, and all four
+ * ended up with the kicker sitting on top of the heading below it. Two reasons: Caveat's ink
+ * reaches well outside the line box its font-size implies, and the line is rotated, so on a
+ * long kicker the low end dips a further ~10px. The clearance lives here now — generous
+ * leading, a real bottom margin, and a tilt that eases off as the line gets longer — so a
+ * fifth section can't reintroduce the collision.
+ */
+function SectionKicker({
+  children,
+  opacity = 0.7,
+  className = "",
+}: {
+  children: string;
+  opacity?: number;
+  className?: string;
+}) {
+  const tilt = children.length > 22 ? -2 : -4;
+  return (
+    <motion.p
+      initial={{ opacity: 0, rotate: tilt - 2, y: 10 }}
+      whileInView={{ opacity, rotate: tilt, y: 0 }}
+      viewport={{ once: true, margin: "-80px" }}
+      /*
+        pb-2 as well as mb-3, because the kicker and the heading under it are adjacent block
+        siblings: the mb collapses into the heading's mt and only the larger survives, so on its
+        own the mb guarantees nothing. Padding never collapses, so this is the floor.
+      */
+      className={`font-hand mb-3 block pb-2 text-2xl leading-[1.7] ${className}`}
+    >
+      {children}
+    </motion.p>
+  );
+}
+
 const SERVICES: [string, string, LucideIcon][] = [
   ["Residential Snow Removal", "Driveways, walkways, and stairs, cleared on schedule, every time.", Home],
   ["Commercial Snow Plowing", "Keep your lot safe and open for business, no matter the forecast.", Building2],
@@ -496,20 +542,15 @@ function Services() {
       <div className="mx-auto max-w-5xl px-6">
         <div className="mb-14 grid items-end gap-8 md:mb-20 md:grid-cols-[minmax(0,1fr)_15.5rem]">
           <div>
-            <motion.p
-              initial={{ opacity: 0, rotate: -6, y: 10 }}
-              whileInView={{ opacity: 0.7, rotate: -4, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              className="font-hand text-2xl text-[oklch(0.5_0.03_250)]"
-            >
+            <SectionKicker className="text-[oklch(0.5_0.03_250)]">
               the work, by the route sheet
-            </motion.p>
+            </SectionKicker>
             <motion.h2
               initial={{ opacity: 0, y: 40 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-80px" }}
               transition={{ type: "spring", stiffness: 80, damping: 16 }}
-              className="font-display mt-3 text-5xl leading-[0.95] tracking-tight md:text-7xl"
+              className="font-display text-5xl leading-[0.95] tracking-tight md:text-7xl"
               style={{ color: INK }}
             >
               What we clear
@@ -748,7 +789,7 @@ function MapLabelChip({ label }: { label: MapLabel }) {
   }
   if (label.kind === "lake") {
     return (
-      <span className="flex items-center gap-1.5 rounded-full bg-[oklch(0.42_0.08_236/0.88)] px-3 py-1 text-[oklch(0.97_0.01_220)] shadow-lg ring-1 ring-white/20">
+      <span className="flex items-center gap-1.5 rounded-full bg-[oklch(0.42_0.08_236/0.88)] px-3 py-1.5 text-[oklch(0.97_0.01_220)] shadow-lg ring-1 ring-white/20">
         <Waves className="size-3" />
         <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.18em]">{label.text}</span>
       </span>
@@ -756,7 +797,7 @@ function MapLabelChip({ label }: { label: MapLabel }) {
   }
   if (label.kind === "rail") {
     return (
-      <span className="flex items-center gap-1.5 rounded-full bg-[#2f7a4b] px-2.5 py-1 text-white shadow-md ring-1 ring-white/25">
+      <span className="flex items-center gap-1.5 rounded-full bg-[#2f7a4b] px-2.5 py-1.5 text-white shadow-md ring-1 ring-white/25">
         <TrainFront className="size-3" />
         <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.14em]">{label.text}</span>
       </span>
@@ -764,7 +805,7 @@ function MapLabelChip({ label }: { label: MapLabel }) {
   }
   if (label.kind === "yard") {
     return (
-      <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[oklch(0.22_0.04_250)] shadow-lg ring-1 ring-[oklch(0.22_0.04_250/0.12)]" style={{ background: TUNGSTEN }}>
+      <span className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[oklch(0.22_0.04_250)] shadow-lg ring-1 ring-[oklch(0.22_0.04_250/0.12)]" style={{ background: TUNGSTEN }}>
         <Home className="size-3" />
         <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.14em]">{label.text}</span>
       </span>
@@ -810,7 +851,9 @@ function MapPin({
         <span className="glass-dark-strong font-mono2 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-white shadow-lg">
           {label}
         </span>
-        <span className="font-hand mt-1.5 whitespace-nowrap text-lg leading-none text-white drop-shadow-[0_2px_6px_oklch(0.15_0.03_255/0.9)]">
+        {/* leading-tight, not leading-none: Caveat's descenders escaped a zero-leading box and
+            landed on the location card's headline underneath. */}
+        <span className="font-hand mt-1.5 whitespace-nowrap text-lg leading-tight text-white drop-shadow-[0_2px_6px_oklch(0.15_0.03_255/0.9)]">
           {area}
         </span>
       </motion.div>
@@ -1284,15 +1327,11 @@ function Features() {
   return (
     <section id="why-us" className="relative overflow-hidden" style={{ background: PAPER }}>
       <div className="mx-auto max-w-6xl px-6 pt-24 md:pt-32">
-        <motion.p
-          initial={{ opacity: 0, rotate: -6, y: 10 }}
-          whileInView={{ opacity: 0.6, rotate: -4, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          className="font-hand text-2xl text-neutral-500"
-        >
+        <SectionKicker opacity={0.6} className="text-neutral-500">
           Why choose National Snow Removal?
-        </motion.p>
-        <div className="mt-6 flex flex-wrap gap-3">
+        </SectionKicker>
+        {/* Capped so five chips wrap 3 + 2 instead of stranding the fifth alone on its own row. */}
+        <div className="mt-6 flex max-w-4xl flex-wrap gap-3">
           {WHY_CHIPS.map((chip, i) => (
             <motion.span
               key={chip}
@@ -1582,20 +1621,22 @@ function Testimonials() {
       <div className="mx-auto max-w-6xl px-6">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <motion.p
-              initial={{ opacity: 0, rotate: -6, y: 10 }}
-              whileInView={{ opacity: 0.7, rotate: -4, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              className="font-hand text-2xl text-[oklch(0.5_0.03_250)]"
-            >
+            <SectionKicker className="text-[oklch(0.5_0.03_250)]">
               word on the street
-            </motion.p>
+            </SectionKicker>
             <motion.h2
               initial={{ opacity: 0, y: 40 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-80px" }}
               transition={{ type: "spring", stiffness: 80, damping: 16 }}
-              className="font-display mt-2 text-4xl leading-[1.02] tracking-tight md:text-6xl"
+              /*
+                mt-10, and it has to live here rather than on the kicker: these two are adjacent
+                block siblings, so the kicker's mb-3 collapses into whatever margin this heading
+                carries and the larger of the two wins. "property owners" is an inline-block of
+                Pinyon Script at 4.5rem sitting in a 3.75rem line box, so its ascenders overshoot
+                by ~16px — measured, not guessed — and reached up into the kicker.
+              */
+              className="font-display mt-10 text-4xl leading-[1.02] tracking-tight md:text-6xl"
               style={{ color: INK }}
             >
               What other{" "}
@@ -1616,7 +1657,7 @@ function Testimonials() {
           </motion.div>
         </div>
 
-        <div className="mt-14 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+        <div className="mt-14 grid items-start gap-6 lg:grid-cols-[1.35fr_1fr]">
           <motion.figure
             initial={{ opacity: 0, y: 32 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1650,6 +1691,13 @@ function Testimonials() {
             </figcaption>
           </motion.figure>
 
+          {/*
+            The side cards used to be `flex-1` inside a stretched column, so two short quotes
+            were padded out to match the featured card and each carried a visible dead band.
+            They hug their content now, and `items-start` on the grid stops the column being
+            stretched at all — a short second column reads as ordinary, a hole between two
+            cards does not.
+          */}
           <div className="flex flex-col gap-6">
             {rest.map((r, i) => (
               <motion.figure
@@ -1658,7 +1706,7 @@ function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-60px" }}
                 transition={{ delay: 0.08 * (i + 1) }}
-                className="flex flex-1 flex-col rounded-[1.6rem] border border-[oklch(0.27_0.04_250/0.08)] bg-[oklch(0.99_0.01_88)] p-7"
+                className="flex flex-col rounded-[1.6rem] border border-[oklch(0.27_0.04_250/0.08)] bg-[oklch(0.99_0.01_88)] p-7"
               >
                 <div className="flex items-center gap-3">
                   <span
@@ -1713,20 +1761,21 @@ function Faq() {
   return (
     <section id="faq" className="relative py-24 md:py-36" style={{ background: PAPER }}>
       <div className="mx-auto max-w-4xl px-6">
-        <motion.p
-          initial={{ opacity: 0, rotate: -6, y: 10 }}
-          whileInView={{ opacity: 0.6, rotate: -4, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          className="font-hand text-2xl text-neutral-500"
-        >
+        <SectionKicker opacity={0.6} className="text-neutral-500">
           Good to know
-        </motion.p>
+        </SectionKicker>
         <motion.h2
           initial={{ opacity: 0, y: 40 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-80px" }}
           transition={{ type: "spring", stiffness: 80, damping: 16 }}
-          className="font-script mb-14 text-6xl md:mb-16 md:text-8xl"
+          /*
+            Same collapse as the testimonials heading above — the kicker's mb-3 is overridden by
+            this mt, so the clearance has to be declared here. leading-[1.15] does the other half
+            of the job: Tailwind's text-8xl ships line-height 1, which for Pinyon Script means the
+            ink is guaranteed to spill out of its own box, so the "Q" was resting on "Good to know".
+          */
+          className="font-script mb-14 mt-10 text-6xl leading-[1.15] md:mb-16 md:text-8xl"
           style={{ color: ICE }}
         >
           Questions, answered
@@ -1881,7 +1930,9 @@ function QuoteFooter() {
       <div className="paper-grid-dark absolute inset-0" />
       <Snowfall count={30} className="z-10 opacity-70" />
 
-      <div className="relative z-10 mx-auto flex min-h-[92vh] max-w-4xl flex-col items-center justify-center px-6 py-28 text-center">
+      {/* 78vh, not 92vh: centring the block in 92vh plus py-28 left a screen-quarter of empty
+          navy between "routes filling fast" and the footer bar. */}
+      <div className="relative z-10 mx-auto flex min-h-[78vh] max-w-4xl flex-col items-center justify-center px-6 py-24 text-center">
         <h2 className="font-display text-5xl leading-[1.02] tracking-tight text-white md:text-7xl">
           Ready for a{" "}
           <span className="font-script inline-block -rotate-2 text-6xl md:text-8xl" style={{ color: "#7ab8ff" }}>
@@ -1901,34 +1952,44 @@ function QuoteFooter() {
           Winter 2026 routes filling fast
         </p>
 
-        <p className="font-hand absolute left-6 top-1/3 hidden -rotate-6 text-2xl text-white/35 md:block">
+        {/*
+          Marginalia, so it has to stay in the margin. These were `md:block` at `left-6` inside
+          a max-w-4xl column, which put them *on top of* the headline — at 1440 the column
+          starts at x=272, so left-6 landed at 296 and "Ready for a" starts at 358. Pushed
+          outside the column and held back until xl, where there's actually room beside it.
+        */}
+        <p className="font-hand absolute -left-28 top-[28%] hidden -rotate-6 text-2xl text-white/35 xl:block">
           We want you to
           <br />
           stay warm&nbsp;↘
         </p>
-        <p className="font-hand absolute right-6 top-1/3 hidden rotate-3 text-2xl text-white/35 md:block">
+        <p className="font-hand absolute -right-28 top-[28%] hidden rotate-3 text-2xl text-white/35 xl:block">
           ↙&nbsp;You relax,
           <br />
           we plow
         </p>
       </div>
 
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pb-8 md:px-10">
+      {/*
+        pb-32: the quote pill is `fixed bottom-5` and ~56px tall, so it parked squarely on top
+        of the copyright line and the yard address once you reached the end of the page.
+      */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pb-32 md:px-10 md:pb-28">
         <div className="flex flex-wrap items-center gap-3">
           <a
             href={CONTACT.emailHref}
-            className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
+            className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
           >
-            info@nationalsnowremoval.ca
+            {CONTACT.email}
           </a>
           <a
             href={CONTACT.phoneHref}
-            className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
+            className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
           >
             {CONTACT.phone}
           </a>
-          <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.16em] text-white/30">
-            © 2026 National Snow Removal Inc. · 30 Intermodal Dr, Brampton
+          <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.16em] text-white/40">
+            © {new Date().getFullYear()} National Snow Removal Inc. · {CONTACT.yard}, {CONTACT.city}
           </span>
         </div>
         <div className="flex gap-3">

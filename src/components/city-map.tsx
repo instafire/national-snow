@@ -113,7 +113,12 @@ function Hotspot({
           </span>
         </span>
         <span className="glass-dark-strong hidden flex-col items-start whitespace-nowrap rounded-lg px-2.5 py-1 text-left shadow-lg sm:flex">
-          <span className="font-mono2 text-[9px] uppercase tracking-[0.16em] text-white/60">{spot.building}</span>
+          {/*
+            text-white/80, not /60: glass-dark-strong is only 62% opaque, so on the bright snowy
+            plates underneath it the building name was washing out to roughly 3:1 — and it's
+            9px small-caps with wide tracking, the least forgiving type on the page.
+          */}
+          <span className="font-mono2 text-[9px] uppercase tracking-[0.16em] text-white/80">{spot.building}</span>
           <span className="text-[11px] font-medium leading-tight text-white">{info.name}</span>
         </span>
         <span className="flex size-5 items-center justify-center rounded-full bg-white/90 text-[oklch(0.26_0.04_250)] shadow-md sm:hidden">

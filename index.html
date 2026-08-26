@@ -60,9 +60,10 @@
 
     <!--
       Structured data. Every value below is either a real CONTACT detail from src/lib/brand.ts
-      or a real entry from src/lib/city-maps.ts. Deliberately absent: aggregateRating (the
-      review count isn't confirmed yet), openingHours and priceRange (unknown). Publishing a
-      rating we can't substantiate is a manual-action risk, not just a factual one.
+      or a real entry from src/lib/city-maps.ts. areaServed is all 13 keys of CITY_MAPS — keep
+      the two in sync when a city is added. Deliberately absent: aggregateRating (the review
+      count isn't confirmed yet), openingHours and priceRange (unknown). Publishing a rating we
+      can't substantiate is a manual-action risk, not just a factual one.
     -->
     <script type="application/ld+json">
       {
@@ -89,8 +90,10 @@
           { "@type": "City", "name": "Oakville" },
           { "@type": "City", "name": "Toronto" },
           { "@type": "City", "name": "Etobicoke" },
+          { "@type": "City", "name": "North York" },
           { "@type": "City", "name": "Vaughan" },
           { "@type": "City", "name": "Woodbridge" },
+          { "@type": "City", "name": "Richmond Hill" },
           { "@type": "City", "name": "Markham" },
           { "@type": "City", "name": "Scarborough" },
           { "@type": "City", "name": "Ajax" }
