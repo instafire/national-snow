@@ -23,7 +23,7 @@ import {
   Snowflake,
   X,
 } from "lucide-react";
-import { ICE } from "@/lib/brand";
+import { CONTACT, ICE } from "@/lib/brand";
 
 
 export const QUOTE_EVENT = "ns:open-quote";
@@ -54,6 +54,12 @@ const VISIT_OPTIONS = [
   { value: "unlimited", label: "Unlimited", hint: "Every snowfall, no trigger" },
 ];
 
+/**
+ * Fallback only. The real list comes from `/api/quote-options`, which serves the same
+ * constant the estimator and the admin inbox use — keeping a second copy here meant the
+ * dialog could offer a service the server didn't recognise. These values are used until
+ * that request lands, and if it fails.
+ */
 const SERVICE_OPTIONS = [
   "Driveway + walkway",
   "Seasonal contract",
@@ -63,6 +69,10 @@ const SERVICE_OPTIONS = [
   "Emergency / storm response",
   "Other",
 ];
+
+/** Elements inside the panel that can hold focus, for the Tab trap. */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function money(cents: number) {
   return `$${Math.round(cents / 100).toLocaleString("en-CA")}`;
@@ -90,12 +100,36 @@ export default function QuoteDialog() {
   const [message, setMessage] = useState("");
 
   const [estimate, setEstimate] = useState<{ low: number; high: number } | null>(null);
+  const [serviceOptions, setServiceOptions] = useState<string[]>(SERVICE_OPTIONS);
+  // Where focus was before we opened, so we can hand it back on close.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  // Options come from the server so the dialog and the estimator can't drift apart.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    fetch("/api/quote-options", { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !Array.isArray(d?.services) || d.services.length === 0) return;
+        setServiceOptions(d.services);
+        // Keep the current pick only if the server still offers it.
+        setService((cur) => (d.services.includes(cur) ? cur : d.services[0]));
+      })
+      .catch(() => {
+        /* the static list above is a perfectly good fallback */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<{ source?: string; service?: string; city?: string }>).detail;
-      if (detail?.service && SERVICE_OPTIONS.includes(detail.service)) setService(detail.service);
+      if (detail?.service) setService(detail.service);
       if (detail?.city) setCity(detail.city);
+      returnFocusRef.current = document.activeElement as HTMLElement | null;
       setOpen(true);
       setStep(1);
       setDone(null);
@@ -105,11 +139,41 @@ export default function QuoteDialog() {
     return () => window.removeEventListener(QUOTE_EVENT, onOpen as EventListener);
   }, []);
 
+  /**
+   * Modal keyboard behaviour. `panelRef` was wired up but nothing ever focused it, so opening
+   * the dialog left focus on the page behind: a keyboard or screen-reader user tabbed through
+   * the whole marketing page before reaching the form, and Tab could escape the modal entirely.
+   */
   useEffect(() => {
     if (!open) return;
+
+    const panel = panelRef.current;
+    // Move focus into the panel — the first real field, or the panel itself.
+    const first = panel?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? panel)?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        return;
+      }
+      if (e.key !== "Tab" || !panel) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.offsetParent !== null || el === document.activeElement
+      );
+      if (items.length === 0) return;
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      // Wrap at the ends so Tab never lands on the page behind the overlay.
+      if (e.shiftKey && document.activeElement === firstItem) {
+        e.preventDefault();
+        lastItem.focus();
+      } else if (!e.shiftKey && document.activeElement === lastItem) {
+        e.preventDefault();
+        firstItem.focus();
+      }
     };
+
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -117,6 +181,14 @@ export default function QuoteDialog() {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
+  }, [open]);
+
+  // Hand focus back to whatever opened the dialog.
+  useEffect(() => {
+    if (open) return;
+    const el = returnFocusRef.current;
+    returnFocusRef.current = null;
+    el?.focus?.();
   }, [open]);
 
   // Live estimate from the server whenever the configuration changes.
@@ -195,6 +267,7 @@ export default function QuoteDialog() {
             role="dialog"
             aria-modal="true"
             aria-label="Get a free snow removal quote"
+            tabIndex={-1}
             initial={{ y: 40, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.98 }}
@@ -242,10 +315,10 @@ export default function QuoteDialog() {
                 </p>
                 <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
                   <a
-                    href="tel:+18887078484"
+                    href={CONTACT.phoneHref}
                     className="font-ui inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 py-3 text-sm font-medium text-neutral-800"
                   >
-                    <Phone className="size-4" /> 1 (888) 707-8484
+                    <Phone className="size-4" /> {CONTACT.phone}
                   </a>
                   <button
                     onClick={() => setOpen(false)}
@@ -501,7 +574,7 @@ export default function QuoteDialog() {
                       onChange={(e) => setService(e.target.value)}
                       className="font-ui rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none focus:border-neutral-400"
                     >
-                      {SERVICE_OPTIONS.map((s) => (
+                      {serviceOptions.map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>

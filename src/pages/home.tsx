@@ -53,7 +53,7 @@ import QuoteDialog, { openQuote } from "@/components/quote-dialog";
 import MapPortal, { openMapPlace, openYardHome } from "@/components/map-portal";
 import SubscribePill from "@/components/subscribe-pill";
 import ConditionsBanner from "@/components/conditions-banner";
-import { ICE, INK, NAVY, PAPER, TUNGSTEN } from "@/lib/brand";
+import { CONTACT, ICE, INK, NAVY, PAPER, TUNGSTEN } from "@/lib/brand";
 
 
 /* ---------------------------------- utils --------------------------------- */
@@ -149,8 +149,8 @@ function Word({
 
 const SOCIALS = [
   { Icon: Globe, href: "https://nationalsnowremoval.ca", label: "Website" },
-  { Icon: Send, href: "tel:+18887078484", label: "Call dispatch" },
-  { Icon: AtSign, href: "mailto:info@nationalsnowremoval.ca", label: "Email us" },
+  { Icon: Send, href: CONTACT.phoneHref, label: "Call dispatch" },
+  { Icon: AtSign, href: CONTACT.emailHref, label: "Email us" },
 ];
 
 const MENU_LINKS = [
@@ -333,9 +333,9 @@ function Hero() {
             <span aria-hidden className="h-3 w-px bg-[oklch(0.27_0.04_250/0.12)]" />
             <span>30 Intermodal Dr, Unit 8</span>
             <span aria-hidden className="h-3 w-px bg-[oklch(0.27_0.04_250/0.12)]" />
-            <a href="tel:+18887078484" className="inline-flex items-center gap-1.5 font-medium">
+            <a href={CONTACT.phoneHref} className="inline-flex items-center gap-1.5 font-medium">
               <Phone className="size-3" style={{ color: ICE }} />
-              1 (888) 707-8484
+              {CONTACT.phone}
             </a>
           </div>
         </div>
@@ -394,10 +394,10 @@ function Hero() {
                 Get a Free Quote
               </button>
               <a
-                href="tel:+18887078484"
+                href={CONTACT.phoneHref}
                 className="rounded-full border border-white/35 bg-white/12 px-7 py-3.5 text-sm font-medium text-white backdrop-blur-md"
               >
-                Call 1 (888) 707-8484
+                Call {CONTACT.phone}
               </a>
             </div>
           </motion.div>
@@ -462,7 +462,7 @@ function Hero() {
             style={{ opacity: useTransform(p, [0.72, 0.82], [0, 0.75]) }}
             className="font-mono2 absolute bottom-28 left-8 rounded-full bg-neutral-950/35 px-3.5 py-1.5 text-[11px] uppercase tracking-[0.22em] text-white/90 backdrop-blur-sm"
           >
-            ❆ 24/7 Dispatch Line · 1 (888) 707-8484
+            ❆ 24/7 Dispatch Line · {CONTACT.phone}
           </motion.p>
           <motion.p
             style={{ opacity: useTransform(p, [0.72, 0.82], [0, 0.75]) }}
@@ -1746,7 +1746,7 @@ function Faq() {
           transition={{ delay: 0.3 }}
           className="font-hand mt-8 text-right text-2xl text-neutral-500"
         >
-          still curious? call 1 (888) 707-8484&nbsp;&nbsp;↴
+          still curious? call {CONTACT.phone}&nbsp;&nbsp;↴
         </motion.p>
       </div>
     </section>
@@ -1907,16 +1907,16 @@ function QuoteFooter() {
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pb-8 md:px-10">
         <div className="flex flex-wrap items-center gap-3">
           <a
-            href="mailto:info@nationalsnowremoval.ca"
+            href={CONTACT.emailHref}
             className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
           >
             info@nationalsnowremoval.ca
           </a>
           <a
-            href="tel:+18887078484"
+            href={CONTACT.phoneHref}
             className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
           >
-            1 (888) 707-8484
+            {CONTACT.phone}
           </a>
           <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.16em] text-white/30">
             © 2026 National Snow Removal Inc. · 30 Intermodal Dr, Brampton
