@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Building2,
   CalendarClock,
@@ -15,8 +16,10 @@ import {
   Trash2,
   Truck,
   Users,
+  X,
 } from "lucide-react";
-import { api, useSession } from "@/lib/api";
+import { ApiError, api, errorMessage, useLoader, useSession } from "@/lib/api";
+import { EmptyBlock, ErrorBlock, LoadState } from "@/components/states";
 import {
   CONTRACT_STATUSES,
   CONTRACT_STATUS_COLORS,
@@ -93,40 +96,52 @@ const inputCls = "w-full rounded-xl border border-neutral-200 bg-white px-3.5 py
 export default function Admin() {
   const { user, loading, logout } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
+  const isAdmin = !!user && user.role === "admin";
 
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const [quotes, setQuotes] = useState<Quote[] | null>(null);
-  const [customers, setCustomers] = useState<Customer[] | null>(null);
+  // Only fetch once we know we're an authorised admin — otherwise every list would fire a
+  // request that 401s before the session has even resolved.
+  const gate = <T,>(path: string) => (isAdmin ? path : null) as string | null;
+  const overviewL = useLoader<Overview>(gate("/api/admin/overview"));
+  const quotesL = useLoader<{ quotes: Quote[] }>(gate("/api/admin/quotes"));
+  const customersL = useLoader<{ customers: Customer[] }>(gate("/api/admin/customers"));
+  const jobsL = useLoader<{ jobs: Job[] }>(gate("/api/admin/jobs"));
+  const alertsL = useLoader<{ alerts: AlertItem[] }>(gate("/api/admin/alerts"));
+
+  const overview = overviewL.data;
+  const quotes = quotesL.data?.quotes ?? null;
+  const customers = customersL.data?.customers ?? null;
+  const jobs = jobsL.data?.jobs ?? null;
+  const alerts = alertsL.data?.alerts ?? null;
+
   const [selectedCustomer, setSelectedCustomer] = useState<(Customer & { visits: Job[] }) | null>(null);
-  const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [alerts, setAlerts] = useState<AlertItem[] | null>(null);
+  /** Keeps the id so "Try again" can retry the customer that actually failed. */
+  const [customerError, setCustomerError] = useState<{ id: number; message: string } | null>(null);
 
   const [jobForm, setJobForm] = useState({ property_id: "", service: "Plow + shovel visit", crew: "Route 6 — Marc's crew", scheduled_for: "" });
   const [alertForm, setAlertForm] = useState({ title: "", message: "", severity: "info" });
   const [closingJob, setClosingJob] = useState<number | null>(null);
   const [closeout, setCloseout] = useState({ photo: "", note: "" });
   const [busy, setBusy] = useState(false);
+  /** Write failures used to be swallowed entirely; they now surface as a toast. */
+  const [toast, setToast] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
 
   useEffect(() => {
-    if (!loading && (!user || user.role !== "admin")) window.location.href = "/login";
-  }, [loading, user]);
-
-  const loadOverview = useCallback(() => api<Overview>("/api/admin/overview").then(setOverview).catch(() => {}), []);
-  const loadQuotes = useCallback(() => api<{ quotes: Quote[] }>("/api/admin/quotes").then((d) => setQuotes(d.quotes)).catch(() => {}), []);
-  const loadCustomers = useCallback(() => api<{ customers: Customer[] }>("/api/admin/customers").then((d) => setCustomers(d.customers)).catch(() => {}), []);
-  const loadJobs = useCallback(() => api<{ jobs: Job[] }>("/api/admin/jobs").then((d) => setJobs(d.jobs)).catch(() => {}), []);
-  const loadAlerts = useCallback(() => api<{ alerts: AlertItem[] }>("/api/admin/alerts").then((d) => setAlerts(d.alerts)).catch(() => {}), []);
+    if (!loading && !isAdmin) window.location.href = "/login";
+  }, [loading, isAdmin]);
 
   useEffect(() => {
-    if (!user || user.role !== "admin") return;
-    loadOverview();
-    loadQuotes();
-    loadCustomers();
-    loadJobs();
-    loadAlerts();
-  }, [user, loadOverview, loadQuotes, loadCustomers, loadJobs, loadAlerts]);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  if (loading || !user || user.role !== "admin") {
+  const loadOverview = overviewL.reload;
+  const loadQuotes = quotesL.reload;
+  const loadCustomers = customersL.reload;
+  const loadJobs = jobsL.reload;
+  const loadAlerts = alertsL.reload;
+
+  if (loading || !isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f4efe4]">
         <Loader2 className="size-8 animate-spin text-neutral-400" />
@@ -134,40 +149,66 @@ export default function Admin() {
     );
   }
 
-  async function setQuoteStatus(id: number, status: string) {
-    await api(`/api/admin/quotes/${id}`, { method: "PATCH", body: { status } });
-    loadQuotes(); loadOverview();
+  /** Run a write, surface any failure instead of dropping it. */
+  async function write(action: () => Promise<void>, okText?: string) {
+    setBusy(true);
+    try {
+      await action();
+      if (okText) setToast({ kind: "ok", text: okText });
+    } catch (err) {
+      if (err instanceof ApiError && err.isAuth) {
+        window.location.href = "/login";
+        return;
+      }
+      setToast({ kind: "error", text: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setQuoteStatus(id: number, status: QuoteStatus) {
+    await write(async () => {
+      await api(`/api/admin/quotes/${id}`, { method: "PATCH", body: { status } });
+      loadQuotes(); loadOverview();
+    });
   }
 
   async function openCustomer(id: number) {
-    const d = await api<{ customer: Customer; visits: Job[] }>(`/api/admin/customers/${id}`);
-    setSelectedCustomer({ ...d.customer, visits: d.visits });
+    setCustomerError(null);
+    try {
+      const d = await api<{ customer: Customer; visits: Job[] }>(`/api/admin/customers/${id}`);
+      setSelectedCustomer({ ...d.customer, visits: d.visits });
+    } catch (err) {
+      setSelectedCustomer(null);
+      setCustomerError({ id, message: errorMessage(err) });
+    }
   }
 
   async function saveContract(contractId: number, patch: Record<string, unknown>) {
-    await api(`/api/admin/contracts/${contractId}`, { method: "PATCH", body: patch });
-    if (selectedCustomer) openCustomer(selectedCustomer.id);
+    await write(async () => {
+      await api(`/api/admin/contracts/${contractId}`, { method: "PATCH", body: patch });
+      if (selectedCustomer) await openCustomer(selectedCustomer.id);
+    }, "Contract saved");
   }
 
   async function createJob(e: React.FormEvent) {
     e.preventDefault();
     if (!jobForm.property_id) return;
-    setBusy(true);
-    try {
+    await write(async () => {
       await api("/api/admin/jobs", {
         method: "POST",
         body: { ...jobForm, property_id: Number(jobForm.property_id), scheduled_for: jobForm.scheduled_for || null },
       });
       setJobForm({ ...jobForm, scheduled_for: "" });
       loadJobs(); loadOverview();
-    } finally {
-      setBusy(false);
-    }
+    }, "Job created");
   }
 
   async function setJobStatus(id: number, status: JobStatus, extra?: { photo_url?: string | null; gps_note?: string | null }) {
-    await api(`/api/admin/jobs/${id}`, { method: "PATCH", body: { status, ...extra } });
-    loadJobs(); loadOverview();
+    await write(async () => {
+      await api(`/api/admin/jobs/${id}`, { method: "PATCH", body: { status, ...extra } });
+      loadJobs(); loadOverview();
+    });
   }
 
   /**
@@ -176,30 +217,29 @@ export default function Admin() {
    * fields stay empty if they don't.
    */
   async function clearJob(id: number) {
-    setBusy(true);
-    try {
-      await setJobStatus(id, "cleared", {
-        photo_url: closeout.photo.trim() || null,
-        gps_note: closeout.note.trim() || null,
+    await write(async () => {
+      await api(`/api/admin/jobs/${id}`, {
+        method: "PATCH",
+        body: {
+          status: "cleared",
+          photo_url: closeout.photo.trim() || null,
+          gps_note: closeout.note.trim() || null,
+        },
       });
+      loadJobs(); loadOverview();
       setClosingJob(null);
       setCloseout({ photo: "", note: "" });
-    } finally {
-      setBusy(false);
-    }
+    }, "Visit closed out");
   }
 
   async function postAlert(e: React.FormEvent) {
     e.preventDefault();
     if (!alertForm.title.trim() || !alertForm.message.trim()) return;
-    setBusy(true);
-    try {
+    await write(async () => {
       await api("/api/admin/alerts", { method: "POST", body: alertForm });
       setAlertForm({ title: "", message: "", severity: "info" });
       loadAlerts();
-    } finally {
-      setBusy(false);
-    }
+    }, "Alert sent to all customers");
   }
 
   const allProperties = (customers ?? []).flatMap((c) =>
@@ -256,32 +296,38 @@ export default function Admin() {
         </nav>
 
         {tab === "overview" && (
+          <LoadState
+            loading={overviewL.loading}
+            error={overviewL.error}
+            data={overview}
+            reload={overviewL.reload}
+            loadingLabel="Loading today's numbers…"
+          >
+            {(ov) => (
           <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {overview ? (
+              {(
                 [
-                  ["Customers", overview.stats.customers, Users],
-                  ["Properties", overview.stats.properties, Building2],
-                  ["Active contracts", overview.stats.activeContracts, FileText],
-                  ["Jobs today", overview.stats.jobsToday, Truck],
-                  ["New quotes", overview.stats.newQuotes, Mail],
-                ].map(([label, value, Icon]: any) => (
-                  <div key={label} className="rounded-2xl bg-white p-5 ring-1 ring-black/5">
-                    <Icon className="size-5" style={{ color: ICE }} />
-                    <p className="font-display mt-3 text-3xl">{value}</p>
-                    <p className="font-mono2 mt-1 text-[10px] uppercase tracking-[0.18em] text-neutral-400">{label}</p>
-                  </div>
-                ))
-              ) : (
-                <div className="col-span-full flex justify-center py-10"><Loader2 className="size-6 animate-spin text-neutral-400" /></div>
-              )}
+                  ["Customers", ov.stats.customers, Users],
+                  ["Properties", ov.stats.properties, Building2],
+                  ["Active contracts", ov.stats.activeContracts, FileText],
+                  ["Jobs today", ov.stats.jobsToday, Truck],
+                  ["New quotes", ov.stats.newQuotes, Mail],
+                ] as [string, number, typeof Users][]
+              ).map(([label, value, Icon]) => (
+                <div key={label} className="rounded-2xl bg-white p-5 ring-1 ring-black/5">
+                  <Icon className="size-5" style={{ color: ICE }} />
+                  <p className="font-display mt-3 text-3xl">{value}</p>
+                  <p className="font-mono2 mt-1 text-[10px] uppercase tracking-[0.18em] text-neutral-400">{label}</p>
+                </div>
+              ))}
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                 <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Recent jobs</p>
                 <div className="mt-4 space-y-3">
-                  {overview?.recentVisits.slice(0, 5).map((v) => (
+                  {ov.recentVisits.slice(0, 5).map((v) => (
                     <div key={v.id} className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{v.service} — {v.customer_name}</p>
@@ -292,13 +338,15 @@ export default function Admin() {
                       </span>
                     </div>
                   ))}
-                  {overview && overview.recentVisits.length === 0 && <p className="text-sm text-neutral-400">No jobs yet.</p>}
+                  {ov.recentVisits.length === 0 && (
+                    <p className="py-2 text-sm text-neutral-500">No jobs dispatched yet — create one from Dispatch &amp; jobs.</p>
+                  )}
                 </div>
               </div>
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                 <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Latest quote requests</p>
                 <div className="mt-4 space-y-3">
-                  {overview?.recentQuotes.slice(0, 5).map((q) => (
+                  {ov.recentQuotes.slice(0, 5).map((q) => (
                     <div key={q.id} className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">
@@ -311,11 +359,15 @@ export default function Admin() {
                       </span>
                     </div>
                   ))}
-                  {overview && overview.recentQuotes.length === 0 && <p className="text-sm text-neutral-400">No quote requests yet.</p>}
+                  {ov.recentQuotes.length === 0 && (
+                    <p className="py-2 text-sm text-neutral-500">Nothing in the inbox yet.</p>
+                  )}
                 </div>
               </div>
             </div>
           </div>
+            )}
+          </LoadState>
         )}
 
         {tab === "quotes" && (
@@ -329,8 +381,18 @@ export default function Admin() {
                 {quotes?.filter((q) => q.status === "new").length ?? 0} new
               </span>
             </div>
-            {!quotes && <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-neutral-400" /></div>}
-            {quotes?.map((q) => (
+            <LoadState
+              loading={quotesL.loading}
+              error={quotesL.error}
+              data={quotes}
+              reload={quotesL.reload}
+              rows={3}
+              isEmpty={(qs) => qs.length === 0}
+              empty={<EmptyBlock title="Inbox zero. Nice." hint="New requests from the site land here the moment someone submits the quote form." icon={Mail} />}
+            >
+              {(qs) => (
+                <div className="space-y-4">
+            {qs.map((q) => (
               <div key={q.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
@@ -387,7 +449,9 @@ export default function Admin() {
                 </div>
               </div>
             ))}
-            {quotes?.length === 0 && <p className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 ring-1 ring-black/5">Inbox zero. Nice.</p>}
+                </div>
+              )}
+            </LoadState>
           </div>
         )}
 
@@ -395,8 +459,18 @@ export default function Admin() {
           <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
             <div className="space-y-3">
               <h2 className="font-display text-2xl">Customers</h2>
-              {!customers && <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-neutral-400" /></div>}
-              {customers?.map((c) => (
+              <LoadState
+                loading={customersL.loading}
+                error={customersL.error}
+                data={customers}
+                reload={customersL.reload}
+                rows={3}
+                isEmpty={(cs) => cs.length === 0}
+                empty={<EmptyBlock title="No customers yet" hint="Accounts appear here as soon as someone signs up through the portal." icon={Users} />}
+              >
+                {(cs) => (
+                  <div className="space-y-3">
+              {cs.map((c) => (
                 <button
                   key={c.id}
                   onClick={() => openCustomer(c.id)}
@@ -417,10 +491,15 @@ export default function Admin() {
                   </p>
                 </button>
               ))}
+                  </div>
+                )}
+              </LoadState>
             </div>
 
             <div>
-              {!selectedCustomer ? (
+              {customerError ? (
+                <ErrorBlock error={customerError.message} onRetry={() => openCustomer(customerError.id)} />
+              ) : !selectedCustomer ? (
                 <div className="flex h-full min-h-64 items-center justify-center rounded-2xl bg-white/60 text-sm text-neutral-400 ring-1 ring-black/5">
                   Select a customer to manage their account
                 </div>
@@ -533,8 +612,18 @@ export default function Admin() {
 
             <div className="space-y-3">
               <h2 className="font-display text-2xl">Job board</h2>
-              {!jobs && <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-neutral-400" /></div>}
-              {jobs?.map((j) => (
+              <LoadState
+                loading={jobsL.loading}
+                error={jobsL.error}
+                data={jobs}
+                reload={jobsL.reload}
+                rows={3}
+                isEmpty={(js) => js.length === 0}
+                empty={<EmptyBlock title="No jobs on the board" hint="Dispatch a crew using the form on the left and the visit will show up here." icon={Truck} />}
+              >
+                {(js) => (
+                  <div className="space-y-3">
+              {js.map((j) => (
                 <div key={j.id} className="rounded-2xl bg-white p-5 ring-1 ring-black/5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
@@ -651,7 +740,9 @@ export default function Admin() {
                   )}
                 </div>
               ))}
-              {jobs?.length === 0 && <p className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 ring-1 ring-black/5">No jobs on the board.</p>}
+                  </div>
+                )}
+              </LoadState>
             </div>
           </div>
         )}
@@ -680,8 +771,18 @@ export default function Admin() {
 
             <div className="space-y-3">
               <h2 className="font-display text-2xl">Sent alerts</h2>
-              {!alerts && <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-neutral-400" /></div>}
-              {alerts?.map((a) => (
+              <LoadState
+                loading={alertsL.loading}
+                error={alertsL.error}
+                data={alerts}
+                reload={alertsL.reload}
+                rows={2}
+                isEmpty={(as_) => as_.length === 0}
+                empty={<EmptyBlock title="No alerts sent yet" hint="Broadcasts appear in every customer's portal under Alerts." icon={Bell} />}
+              >
+                {(as_) => (
+                  <div className="space-y-3">
+              {as_.map((a) => (
                 <div key={a.id} className="flex items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-black/5">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: a.severity === "warning" ? "#d97706" : ICE }}>
                     <Bell className="size-5" />
@@ -692,7 +793,12 @@ export default function Admin() {
                       <div className="flex items-center gap-2">
                         <span className="font-mono2 text-[10px] uppercase tracking-[0.14em] text-neutral-400">{fmtDate(a.created_at)}</span>
                         <button
-                          onClick={async () => { await api(`/api/admin/alerts/${a.id}`, { method: "DELETE" }); loadAlerts(); }}
+                          onClick={() =>
+                            write(async () => {
+                              await api(`/api/admin/alerts/${a.id}`, { method: "DELETE" });
+                              loadAlerts();
+                            }, "Alert deleted")
+                          }
                           className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500"
                           title="Delete alert"
                         >
@@ -704,11 +810,41 @@ export default function Admin() {
                   </div>
                 </div>
               ))}
-              {alerts?.length === 0 && <p className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 ring-1 ring-black/5">No alerts sent yet.</p>}
+                  </div>
+                )}
+              </LoadState>
             </div>
           </div>
         )}
       </div>
+
+      {/*
+        Every write in this console used to be fire-and-forget: a 400 or a dropped connection
+        left the UI unchanged with no explanation. Results land here instead.
+      */}
+      {toast && (
+        <div
+          role={toast.kind === "error" ? "alert" : "status"}
+          aria-live={toast.kind === "error" ? "assertive" : "polite"}
+          className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-start gap-3 rounded-2xl px-4 py-3.5 text-sm text-white shadow-2xl sm:right-6 sm:left-auto sm:mx-0"
+          style={{ background: toast.kind === "error" ? "#b3261e" : "#1b7a3d" }}
+        >
+          {toast.kind === "error" ? (
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+          )}
+          <p className="flex-1">{toast.text}</p>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss"
+            className="-m-1 rounded-full p-1 text-white/70 transition hover:bg-white/15 hover:text-white"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
     </main>
   );
 }

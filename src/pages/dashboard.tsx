@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   Bell,
@@ -20,8 +20,9 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import { api, useSession } from "@/lib/api";
-import { ICE, NAVY } from "@/lib/brand";
+import { ApiError, api, errorMessage, useLoader, useSession } from "@/lib/api";
+import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/states";
+import { CONTACT, ICE, NAVY } from "@/lib/brand";
 
 
 type Alert = { id: number; title: string; message: string; severity: string; created_at: string };
@@ -50,7 +51,7 @@ type DashboardData = {
 
 const TABS = [
   { id: "overview", label: "Overview", icon: Home },
-  { id: "tracking", label: "Live tracking", icon: Navigation },
+  { id: "tracking", label: "Track my visit", icon: Navigation },
   { id: "visits", label: "Visits & photo proof", icon: Camera },
   { id: "contract", label: "My contract", icon: FileSignature },
   { id: "alerts", label: "Alerts", icon: Bell },
@@ -92,94 +93,105 @@ function Chip({ status }: { status: Visit["status"] }) {
   );
 }
 
-/** Stylized street map with an animated plow travelling the route and GPS breadcrumbs. */
-function TrackingMap({ active }: { active: Visit | null }) {
-  const crumbs = useMemo(
-    () => [
-      { x: 60, y: 250, t: "07:52", note: "Depot — Route 6" },
-      { x: 190, y: 250, t: "08:04", note: "Bloor & Royal York" },
-      { x: 190, y: 140, t: "08:11", note: "Royal York Rd" },
-      { x: 330, y: 140, t: "08:17", note: "Turning onto Maplewood" },
-      { x: 330, y: 60, t: "08:19", note: "ETA 3 min" },
-    ],
-    []
-  );
+/**
+ * Dispatch diagram — deliberately *not* presented as a live GPS feed.
+ *
+ * This used to render five hardcoded breadcrumbs with invented timestamps and street names
+ * ("08:04 Bloor & Royal York", "08:19 ETA 3 min", "Route 6") to every customer, whether or
+ * not a crew was out and regardless of where they live. The schema has no coordinates, so a
+ * real trail is not something we can draw. Instead the diagram is labelled as a diagram, the
+ * marker reflects the job's actual status, and the panel underneath shows only facts that
+ * come from the database: crew, scheduled time, cleared time and the crew's own note.
+ */
+const ROUTE_PATH = "M 56 214 L 168 214 L 168 118 L 300 118 L 300 62";
+
+/**
+ * City blocks, so the white gaps between them read as streets. Laid out off the street centre
+ * lines (y 118/214, x 168/300) with a 20px road half-width and a 12px margin, so every block
+ * sits inside the viewBox and the road widths stay even.
+ */
+const BLOCK_COLS: [number, number][] = [[12, 136], [188, 92], [320, 84]];
+const BLOCK_ROWS: [number, number][] = [[12, 86], [138, 56], [234, 42]];
+const BLOCKS = BLOCK_ROWS.flatMap(([y, h]) => BLOCK_COLS.map(([x, w]) => [x, y, w, h] as const));
+
+function TrackingMap({ active, property }: { active: Visit | null; property: Property | null }) {
   const enRoute = active?.status === "en_route";
+  const cleared = active?.status === "cleared";
+  const idleColor = "#94a3b8";
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
-      <svg viewBox="0 0 420 320" className="block w-full">
-        <rect width="420" height="320" fill="#f3f7fd" />
-        {Array.from({ length: 21 }, (_, i) => (
-          <line key={"v" + i} x1={i * 20} y1="0" x2={i * 20} y2="320" stroke="#dce8f6" strokeWidth="1" />
+      <svg
+        viewBox="0 0 416 288"
+        className="block w-full"
+        role="img"
+        aria-label={`Diagram of a crew route from our yard to ${property ? property.label : "your property"}`}
+      >
+        <rect width="416" height="288" fill="#eaf1fa" />
+        {/* blocks */}
+        {BLOCKS.map(([x, y, w, h]) => (
+          <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} rx="3" fill="#dbe6f4" />
         ))}
-        {Array.from({ length: 17 }, (_, i) => (
-          <line key={"h" + i} x1="0" y1={i * 20} x2="420" y2={i * 20} stroke="#dce8f6" strokeWidth="1" />
-        ))}
-        {/* streets */}
-        <g stroke="#ffffff" strokeWidth="16" strokeLinecap="round">
-          <line x1="0" y1="250" x2="420" y2="250" />
-          <line x1="0" y1="140" x2="420" y2="140" />
-          <line x1="0" y1="60" x2="420" y2="60" />
-          <line x1="190" y1="0" x2="190" y2="320" />
-          <line x1="330" y1="0" x2="330" y2="320" />
+        {/* park, inset into its block */}
+        <rect x="18" y="18" width="124" height="74" rx="4" fill="#d3e7cd" />
+        <text x="80" y="59" textAnchor="middle" fontSize="9" fill="#5f8354" fontFamily="'Space Mono', monospace" letterSpacing="1.4">PARK</text>
+        {/* street centre lines */}
+        <g stroke="#ffffff" strokeWidth="1.5" strokeDasharray="7 8" opacity="0.9">
+          <line x1="0" y1="118" x2="416" y2="118" />
+          <line x1="0" y1="214" x2="416" y2="214" />
+          <line x1="168" y1="0" x2="168" y2="288" />
+          <line x1="300" y1="0" x2="300" y2="288" />
         </g>
-        <g stroke="#b9cce3" strokeWidth="1.5" strokeDasharray="5 6" fill="none">
-          <line x1="0" y1="250" x2="420" y2="250" />
-          <line x1="0" y1="140" x2="420" y2="140" />
-          <line x1="0" y1="60" x2="420" y2="60" />
-          <line x1="190" y1="0" x2="190" y2="320" />
-          <line x1="330" y1="0" x2="330" y2="320" />
-        </g>
-        {/* park */}
-        <rect x="40" y="30" width="80" height="70" rx="10" fill="#d9ead3" />
-        <text x="80" y="70" textAnchor="middle" fontSize="9" fill="#5f8354" fontFamily="'Space Mono', monospace" letterSpacing="1">PARK</text>
-        {/* route */}
-        <path d="M 60 250 L 190 250 L 190 140 L 330 140 L 330 60" fill="none" stroke={ICE} strokeWidth="3.5" strokeDasharray="1 9" strokeLinecap="round" opacity="0.9" />
-        {/* breadcrumbs */}
-        {crumbs.map((c, i) => (
-          <g key={i}>
-            <circle cx={c.x} cy={c.y} r="6.5" fill={ICE} opacity="0.18" />
-            <circle cx={c.x} cy={c.y} r="3.4" fill={ICE} stroke="#fff" strokeWidth="1.4" />
-          </g>
-        ))}
-        {/* home */}
+        {/* route — a soft casing under a solid line so it reads over the streets */}
+        <path d={ROUTE_PATH} fill="none" stroke="#ffffff" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" opacity={enRoute ? 0.95 : 0.55} />
+        <path
+          d={ROUTE_PATH}
+          fill="none"
+          stroke={enRoute ? ICE : idleColor}
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={enRoute ? undefined : "7 7"}
+          opacity={enRoute ? 1 : 0.65}
+        />
+        {/* yard */}
         <g>
-          <rect x="348" y="40" width="34" height="26" rx="4" fill="#ffffff" stroke={NAVY} strokeWidth="1.6" />
-          <path d="M 344 42 L 365 26 L 386 42 Z" fill={NAVY} />
-          <text x="365" y="82" textAnchor="middle" fontSize="9.5" fill={NAVY} fontWeight="700" fontFamily="Inter, sans-serif">Your home</text>
+          <circle cx="56" cy="214" r="12" fill="#ffffff" stroke={NAVY} strokeWidth="1.8" />
+          <path d="M 50 217 h 12 v -6 h -4 l -2 -3 h -6 z" fill={NAVY} />
+          <text x="56" y="242" textAnchor="middle" fontSize="8.5" fill={NAVY} fontFamily="'Space Mono', monospace" letterSpacing="1.2">YARD</text>
         </g>
-        {/* plow */}
+        {/* destination */}
+        <g>
+          <rect x="286" y="50" width="28" height="22" rx="3" fill="#ffffff" stroke={NAVY} strokeWidth="1.8" />
+          <path d="M 282 52 L 300 38 L 318 52 Z" fill={NAVY} />
+          <rect x="296" y="60" width="8" height="12" fill={NAVY} opacity="0.25" />
+          <text x="300" y="88" textAnchor="middle" fontSize="10" fill={NAVY} fontWeight="700" fontFamily="Inter, sans-serif">
+            {property ? property.label : "Your property"}
+          </text>
+        </g>
+        {/* crew marker — its position reflects the visit's real status, nothing more */}
         {enRoute ? (
           <g>
-            <circle r="10" fill={ICE} opacity="0.25">
-              <animateMotion dur="14s" repeatCount="indefinite" path="M 60 250 L 190 250 L 190 140 L 330 140 L 330 60" />
+            <circle r="11" fill={ICE} opacity="0.28">
+              <animateMotion dur="16s" repeatCount="indefinite" path={ROUTE_PATH} />
             </circle>
-            <circle r="5.5" fill={ICE} stroke="#fff" strokeWidth="2">
-              <animateMotion dur="14s" repeatCount="indefinite" path="M 60 250 L 190 250 L 190 140 L 330 140 L 330 60" />
+            <circle r="6" fill={ICE} stroke="#fff" strokeWidth="2.2">
+              <animateMotion dur="16s" repeatCount="indefinite" path={ROUTE_PATH} />
             </circle>
           </g>
         ) : (
           <g>
-            <circle cx="60" cy="250" r="10" fill={active?.status === "cleared" ? "#1b7a3d" : "#8a93a5"} opacity="0.25" />
-            <circle cx="60" cy="250" r="5.5" fill={active?.status === "cleared" ? "#1b7a3d" : "#8a93a5"} stroke="#fff" strokeWidth="2" />
+            <circle cx={cleared ? 300 : 56} cy={cleared ? 62 : 214} r="11" fill={cleared ? "#1b7a3d" : idleColor} opacity="0.28" />
+            <circle cx={cleared ? 300 : 56} cy={cleared ? 62 : 214} r="6" fill={cleared ? "#1b7a3d" : idleColor} stroke="#fff" strokeWidth="2.2" />
           </g>
         )}
       </svg>
 
-      <div className="border-t border-neutral-100 bg-white px-5 py-4">
-        <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">GPS breadcrumbs — Route 6</p>
-        <ol className="mt-3 space-y-2.5">
-          {crumbs.map((c, i) => (
-            <li key={i} className="flex items-center gap-3 text-sm">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: ICE }}>
-                {i + 1}
-              </span>
-              <span className="font-mono2 w-11 text-xs text-neutral-400">{c.t}</span>
-              <span className="text-neutral-700">{c.note}</span>
-            </li>
-          ))}
-        </ol>
+      <div className="border-t border-neutral-100 bg-white px-5 py-3.5">
+        <p className="text-xs text-neutral-500">
+          Diagram of how a crew is routed from our yard to your property. The marker follows your
+          visit&rsquo;s status &mdash; it is not live GPS.
+        </p>
       </div>
     </div>
   );
@@ -188,35 +200,32 @@ function TrackingMap({ active }: { active: Visit | null }) {
 export default function Dashboard() {
   const { user, loading, logout } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [dataError, setDataError] = useState<string | null>(null);
+  // Don't fire /api/dashboard until we know there's a session — it would 401 otherwise.
+  const dash = useLoader<DashboardData>(user ? "/api/dashboard" : null);
+  const data = dash.data;
   const [requesting, setRequesting] = useState(false);
   const [requested, setRequested] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) window.location.href = "/login";
   }, [loading, user]);
 
-  const load = useCallback(async () => {
-    try {
-      setData(await api<DashboardData>("/api/dashboard"));
-    } catch (e) {
-      setDataError(e instanceof Error ? e.message : "Failed to load");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (user) load();
-  }, [user, load]);
-
   async function requestService() {
     setRequesting(true);
+    setRequestError(null);
     try {
       await api("/api/dashboard/service-request", { method: "POST", body: { service: "Plow + shovel visit" } });
       setRequested(true);
-      await load();
-    } catch {
-      /* ignore */
+      dash.reload();
+    } catch (err) {
+      if (err instanceof ApiError && err.isAuth) {
+        window.location.href = "/login";
+        return;
+      }
+      // This used to be an empty catch, so a failed request looked exactly like a
+      // successful one until the customer noticed no crew ever showed up.
+      setRequestError(errorMessage(err));
     } finally {
       setRequesting(false);
     }
@@ -283,8 +292,27 @@ export default function Dashboard() {
           ))}
         </nav>
 
-        {dataError && <p className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100">{dataError}</p>}
+        {dash.error && (
+          <div className="mb-6">
+            <ErrorBlock error={dash.error} onRetry={dash.reload} />
+          </div>
+        )}
 
+        {requestError && (
+          <div className="mb-6">
+            <ErrorBlock error={requestError} onRetry={requestService} />
+          </div>
+        )}
+
+        {/*
+          One gate for the whole panel area. Without it each tab fell back to placeholder
+          numbers ("5 cm trigger", "0 total") while the request was still in flight, which
+          read as real data.
+        */}
+        {dash.loading || !data ? (
+          !dash.error && <LoadingBlock rows={3} label="Loading your dashboard…" />
+        ) : (
+        <>
         {tab === "overview" && (
           <div className="space-y-6">
             <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl p-8 text-white sm:p-10" style={{ background: NAVY }}>
@@ -306,7 +334,7 @@ export default function Dashboard() {
                   {requesting ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
                   {requested ? "Visit requested ✓" : "Request a service visit"}
                 </button>
-                <a href="tel:18887007550" className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white ring-1 ring-white/30 transition hover:bg-white/10">
+                <a href={CONTACT.phoneHref} className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white ring-1 ring-white/30 transition hover:bg-white/10">
                   <Phone className="size-4" /> 24/7 Dispatch
                 </a>
               </div>
@@ -361,7 +389,13 @@ export default function Dashboard() {
             )}
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {[["WSIB-insured crews", ShieldCheck], ["5 cm trigger", Snowflake], [`Under ${data?.contract?.response_hrs ?? 2}h response`, Zap], ["GTA-wide fleet", Truck]].map(([label, Icon]: any) => (
+              {/* Only claim numbers that are actually on this customer's contract. */}
+              {([
+                ["WSIB-insured crews", ShieldCheck],
+                data?.contract ? [`${data.contract.trigger_cm} cm trigger`, Snowflake] : null,
+                data?.contract ? [`Under ${data.contract.response_hrs}h response`, Zap] : null,
+                ["GTA-wide fleet", Truck],
+              ].filter(Boolean) as [string, any][]).map(([label, Icon]) => (
                 <span key={label} className="font-mono2 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[11px] uppercase tracking-[0.14em] text-neutral-600 ring-1 ring-black/5">
                   <Icon className="size-3.5" style={{ color: ICE }} /> {label}
                 </span>
@@ -372,24 +406,43 @@ export default function Dashboard() {
 
         {tab === "tracking" && (
           <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-            <TrackingMap active={active} />
+            <TrackingMap active={active} property={data?.property ?? null} />
             <div className="space-y-4">
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                 <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Current dispatch</p>
                 {active ? (
                   <div className="mt-3 space-y-2">
                     <p className="text-lg font-semibold">{active.service}</p>
-                    <p className="text-sm text-neutral-500">{active.crew ?? "Crew"} · {data?.property?.city}</p>
+                    <p className="text-sm text-neutral-500">
+                      {[active.crew, data?.property?.city].filter(Boolean).join(" · ") || "Awaiting crew assignment"}
+                    </p>
                     <Chip status={active.status} />
                     {active.scheduled_for && (
                       <p className="flex items-center gap-2 pt-1 text-sm text-neutral-500">
                         <CalendarClock className="size-4" /> Scheduled {fmtDate(active.scheduled_for, true)}
                       </p>
                     )}
+                    {active.cleared_at && (
+                      <p className="flex items-center gap-2 text-sm text-neutral-500">
+                        <CheckCircle2 className="size-4" /> Cleared {fmtDate(active.cleared_at, true)}
+                      </p>
+                    )}
+                    {/* The crew's own note — the only positional information the schema holds. */}
+                    {active.gps_note && (
+                      <p className="mt-3 rounded-xl bg-neutral-50 px-3.5 py-2.5 text-sm text-neutral-600 ring-1 ring-black/5">
+                        <span className="font-mono2 mr-2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">
+                          Last update
+                        </span>
+                        {active.gps_note}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <p className="mt-3 text-sm text-neutral-500">
-                    Nothing dispatched at this moment. When snow hits your {data?.contract?.trigger_cm ?? 5} cm trigger, a crew is auto-dispatched and their GPS trail appears here in real time.
+                    Nothing dispatched at this moment.
+                    {data?.contract
+                      ? ` When snow reaches your ${data.contract.trigger_cm} cm trigger, a crew is dispatched and this card shows their status and latest update.`
+                      : " Once your seasonal agreement is active, dispatched crews show up here."}
                   </p>
                 )}
               </div>
@@ -397,8 +450,8 @@ export default function Dashboard() {
                 <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">How it works</p>
                 <ol className="mt-3 space-y-2.5 text-sm text-neutral-600">
                   <li className="flex gap-2.5"><Snowflake className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} /> Snow crosses your trigger depth.</li>
-                  <li className="flex gap-2.5"><Truck className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} /> Nearest crew is auto-routed to your address.</li>
-                  <li className="flex gap-2.5"><Navigation className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} /> Watch live breadcrumbs as they approach.</li>
+                  <li className="flex gap-2.5"><Truck className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} /> Dispatch routes the nearest crew to your address.</li>
+                  <li className="flex gap-2.5"><Navigation className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} /> Their status updates here as they head over.</li>
                   <li className="flex gap-2.5"><Camera className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} /> Get photo proof the moment it's cleared.</li>
                 </ol>
               </div>
@@ -417,8 +470,12 @@ export default function Dashboard() {
                 {data?.visits.length ?? 0} total
               </span>
             </div>
-            {(!data || data.visits.length === 0) && (
-              <p className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-500 ring-1 ring-black/5">No visits yet this season. They'll show up here after your first clear.</p>
+            {data.visits.length === 0 && (
+              <EmptyBlock
+                title="No visits yet this season"
+                hint="Every clear is photographed and logged here, usually within an hour of the crew leaving."
+                icon={Camera}
+              />
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               {data?.visits.map((v, i) => (
@@ -464,7 +521,6 @@ export default function Dashboard() {
         {tab === "contract" && (
           <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
             <div className="relative rounded-3xl bg-[#fdfaf3] p-8 shadow-xl ring-1 ring-black/10 sm:p-10" style={{ transform: "rotate(-0.4deg)" }}>
-              <div className="pointer-events-none absolute -top-3 left-1/2 h-8 w-32 -translate-x-1/2 rotate-[-2deg] rounded-[2px] bg-neutral-300/50 shadow-sm" />
               <p className="font-mono2 text-[10px] uppercase tracking-[0.24em] text-neutral-400">Seasonal service agreement</p>
               <h2 className="font-display mt-2 text-2xl sm:text-3xl">National Snow Removal × {user.name}</h2>
               {data?.contract && data.property ? (
@@ -487,9 +543,12 @@ export default function Dashboard() {
                     ))}
                   </dl>
                   <div className="mt-8 flex items-end justify-between border-t border-dashed border-neutral-300 pt-6">
+                    {/* Signed by the company, not a made-up employee — we have no signatory on file. */}
                     <div>
-                      <p className="font-script text-3xl text-neutral-800">Marc D.</p>
-                      <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">Dispatch manager — countersigned</p>
+                      <p className="font-script text-3xl text-neutral-800">National Snow Removal</p>
+                      <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">
+                        {data.contract.start_date ? `Countersigned — in effect ${fmtDate(data.contract.start_date)}` : "Countersigned by the office"}
+                      </p>
                     </div>
                     <span className="font-mono2 flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-700 ring-1 ring-emerald-200">
                       <CheckCircle2 className="size-3.5" /> {data.contract.status}
@@ -506,17 +565,22 @@ export default function Dashboard() {
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                 <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Need changes?</p>
                 <p className="mt-2 text-sm text-neutral-600">Add a second property, switch plans or pause service — our office handles it same-day.</p>
-                <a href="mailto:hello@nationalsnowremoval.ca" className="mt-4 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white" style={{ background: ICE }}>
+                <a href={CONTACT.emailHref} className="mt-4 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white" style={{ background: ICE }}>
                   <Mail className="size-4" /> Email the office
                 </a>
-                <a href="tel:18887007550" className="mt-2 flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white">
-                  <Phone className="size-4" /> 1 (888) 707-8484
+                <a href={CONTACT.phoneHref} className="mt-2 flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white">
+                  <Phone className="size-4" /> {CONTACT.phone}
                 </a>
               </div>
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Coverage includes</p>
+                {/*
+                  Static description of what a crew does on a visit — not per-contract data, so it
+                  is headed as a general statement. "GPS log" was dropped: the schema stores a crew
+                  note, not coordinates, so the portal can't show a GPS log.
+                */}
+                <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">On every visit</p>
                 <ul className="mt-3 space-y-2 text-sm text-neutral-600">
-                  {["Driveway plowing", "Sidewalk + walkway shoveling", "Eco de-ice after every clear", "Photo proof + GPS log", "Storm-day priority routing"].map((x) => (
+                  {["Driveway plowing", "Sidewalk + walkway shoveling", "Salt & de-ice after every clear", "Photo proof once it's cleared", "Storm-day priority routing"].map((x) => (
                     <li key={x} className="flex items-center gap-2.5">
                       <CheckCircle2 className="size-4 shrink-0 text-emerald-600" /> {x}
                     </li>
@@ -533,8 +597,12 @@ export default function Dashboard() {
               <h2 className="font-display text-2xl">Snowfall alerts</h2>
               <p className="mt-1 text-sm text-neutral-500">Storm warnings and dispatch updates for your route.</p>
             </div>
-            {(!data || data.alerts.length === 0) && (
-              <p className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-500 ring-1 ring-black/5">All clear — no active alerts right now.</p>
+            {data.alerts.length === 0 && (
+              <EmptyBlock
+                title="All clear"
+                hint="Storm warnings and dispatch updates for your route land here as soon as we send them."
+                icon={Bell}
+              />
             )}
             {data?.alerts.map((a, i) => (
               <motion.div
@@ -560,6 +628,8 @@ export default function Dashboard() {
               </motion.div>
             ))}
           </div>
+        )}
+        </>
         )}
       </div>
     </main>
