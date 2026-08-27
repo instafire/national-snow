@@ -112,6 +112,28 @@ CREATE TABLE IF NOT EXISTS city_watches (
   UNIQUE (user_id, city)
 );
 
+/*
+  Single-use tokens for "I forgot my password" and for the setup link an admin hands a
+  customer whose account they created. One table for both because the redemption rules are
+  identical; the origin column only changes the lifetime and how the office is told about it.
+
+  A used_at stamp rather than deleting the row on redemption: a token that has been spent has
+  to stay distinguishable from one that never existed, otherwise a reused link reports
+  "invalid or expired" and a confused customer asks for another one.
+
+  (No backticks in this comment on purpose — the whole schema is one template literal, so a
+  backtick here closes it and the file stops parsing.)
+*/
+CREATE TABLE IF NOT EXISTS password_resets (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  origin TEXT NOT NULL DEFAULT 'customer',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_visits_property ON visits(property_id);
 CREATE INDEX IF NOT EXISTS idx_visits_status ON visits(status);
@@ -176,6 +198,11 @@ export function seedIfEmpty() {
 /** Drop expired sessions on boot so the table does not grow without bound. */
 function pruneSessions() {
   db.run("DELETE FROM sessions WHERE expires_at <= datetime('now')");
+  // Spent and expired reset tokens are kept for a week so "that link has already been used"
+  // stays answerable, then dropped.
+  db.run(
+    "DELETE FROM password_resets WHERE expires_at <= datetime('now','-7 days') OR used_at <= datetime('now','-7 days')"
+  );
 }
 
 export function seed() {

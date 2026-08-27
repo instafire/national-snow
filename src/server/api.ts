@@ -144,6 +144,122 @@ api.get("/auth/me", (c) => {
   return c.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, phone: user.phone } });
 });
 
+/* ----------------------------- password resets ----------------------------- */
+
+/**
+ * Password reset, and the setup link for an admin-created account.
+ *
+ * There is no mail transport in this project — no SMTP config, no provider SDK, no API key
+ * anywhere in the repo — so a page that says "check your email for a link" would be a lie.
+ * The tokens are therefore real and the redemption is real, but delivery is a human step:
+ * the request lands on the admin console's overview, the office confirms who it is on the
+ * 24/7 line they already staff, and passes the link on. `deliverResetLink` below is the one
+ * place to change when a transactional email provider is added.
+ *
+ * Two lifetimes, because they cover different situations: an unsolicited reset link is a
+ * password bypass sitting in someone's messages, so it gets an hour, while a setup link for
+ * a brand-new account has to survive until the customer next picks up their phone.
+ */
+const RESET_TTL = { customer: "+60 minutes", admin: "+7 days" } as const;
+type ResetOrigin = keyof typeof RESET_TTL;
+
+/** Absolute URL for a reset token, built from the request so it works on any host. */
+function resetUrl(c: Context, token: string): string {
+  return new URL(`/reset-password?token=${token}`, c.req.url).toString();
+}
+
+function createResetToken(userId: number, origin: ResetOrigin): string {
+  const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+  // One live token per user per origin: otherwise every retry of the form leaves another
+  // working password bypass behind, and only the newest one is ever used.
+  db.run("UPDATE password_resets SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL", [userId]);
+  db.run(
+    "INSERT INTO password_resets (token, user_id, origin, expires_at) VALUES (?, ?, ?, datetime('now', ?))",
+    [token, userId, origin, RESET_TTL[origin]]
+  );
+  return token;
+}
+
+/**
+ * Where an email would be sent, if there were anywhere to send it from. Logged so an
+ * operator running the server can always recover a link, and so this is not a silent no-op.
+ */
+function deliverResetLink(email: string, url: string, origin: ResetOrigin) {
+  console.log(`[password ${origin === "admin" ? "setup" : "reset"}] ${email} -> ${url}`);
+}
+
+api.post("/auth/forgot", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, "Please enter a valid email");
+
+  const user = db.query("SELECT id, email FROM users WHERE email = ?").get(email) as
+    | { id: number; email: string }
+    | null;
+
+  // Always the same answer whether or not the address is on file. Confirming which emails
+  // have accounts is a free customer list for anyone who asks for it.
+  if (user) {
+    const recent = db
+      .query(
+        "SELECT COUNT(*) AS c FROM password_resets WHERE user_id = ? AND created_at > datetime('now','-1 hour')"
+      )
+      .get(user.id) as { c: number };
+    if (recent.c < 3) {
+      deliverResetLink(user.email, resetUrl(c, createResetToken(user.id, "customer")), "customer");
+    }
+  }
+  return c.json({ ok: true });
+});
+
+/** Look up a token so the reset page can say "this link expired" before anyone types. */
+api.get("/auth/reset/:token", (c) => {
+  const row = db
+    .query(
+      `SELECT r.used_at, r.origin, r.expires_at <= datetime('now') AS expired, u.email, u.name
+       FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token = ?`
+    )
+    .get(c.req.param("token")) as
+    | { used_at: string | null; origin: string; expired: number; email: string; name: string }
+    | null;
+
+  if (!row) return c.json({ valid: false, reason: "unknown" as const });
+  if (row.used_at) return c.json({ valid: false, reason: "used" as const });
+  if (row.expired) return c.json({ valid: false, reason: "expired" as const });
+  return c.json({ valid: true, email: row.email, name: row.name, origin: row.origin });
+});
+
+api.post("/auth/reset", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const token = String(body.token || "");
+  const password = String(body.password || "");
+  if (password.length < 6) return bad(c, "Password must be at least 6 characters");
+
+  const row = db
+    .query(
+      `SELECT r.user_id, r.used_at, r.expires_at <= datetime('now') AS expired, u.name, u.email, u.role
+       FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token = ?`
+    )
+    .get(token) as
+    | { user_id: number; used_at: string | null; expired: number; name: string; email: string; role: string }
+    | null;
+
+  if (!row || row.used_at || row.expired) {
+    return bad(c, "That link is no longer valid. Please request a new one.", 410);
+  }
+
+  const hash = await Bun.password.hash(password);
+  db.run("UPDATE users SET password_hash = ? WHERE id = ?", [hash, row.user_id]);
+  db.run("UPDATE password_resets SET used_at = datetime('now') WHERE token = ?", [token]);
+  // Signing out everywhere is the whole point of a reset: if the account was taken over, the
+  // intruder's 30-day session has to die with the old password.
+  db.run("DELETE FROM sessions WHERE user_id = ?", [row.user_id]);
+
+  const session = createSession(row.user_id);
+  setSessionCookie(c, session);
+  return c.json({ user: { id: row.user_id, name: row.name, email: row.email, role: row.role } });
+});
+
 /* ------------------------------ live conditions ----------------------------- */
 
 /**
@@ -521,6 +637,22 @@ api.get("/admin/overview", (c) => {
       )
       .all(),
     recentAlerts: db.query("SELECT * FROM alerts ORDER BY id DESC LIMIT 5").all(),
+    /*
+      Customers who asked to reset their password and are waiting on someone to hand them the
+      link — see the comment on /auth/forgot for why that step is human. Only 'customer'
+      origin: an admin-minted link was handed over by the admin who minted it, so listing it
+      back to them is noise.
+    */
+    pendingResets: (
+      db
+        .query(
+          `SELECT r.token, r.created_at, u.id AS user_id, u.name, u.email
+           FROM password_resets r JOIN users u ON u.id = r.user_id
+           WHERE r.origin = 'customer' AND r.used_at IS NULL AND r.expires_at > datetime('now')
+           ORDER BY r.created_at DESC LIMIT 10`
+        )
+        .all() as { token: string; created_at: string; user_id: number; name: string; email: string }[]
+    ).map(({ token, ...rest }) => ({ ...rest, url: resetUrl(c, token) })),
   });
 });
 
@@ -607,6 +739,138 @@ api.get("/admin/customers/:id", (c) => {
     ? (db.query(`SELECT v.*, p.address AS property_address FROM visits v JOIN properties p ON p.id = v.property_id WHERE v.property_id IN (${propIds.map(() => "?").join(",")}) ORDER BY COALESCE(v.cleared_at, v.scheduled_for) DESC, v.id DESC LIMIT 30`).all(...propIds) as any[])
     : [];
   return c.json({ customer: { ...customer, properties, contracts }, visits });
+});
+
+/* --------------------- admin: creating records by hand --------------------- */
+
+/**
+ * Create a customer account on the customer's behalf — someone who phoned in rather than
+ * signing up on the site.
+ *
+ * No password is set here and none is invented. The row gets a hash of random bytes that
+ * nobody holds, and the response carries a setup link the admin passes on so the customer
+ * chooses their own. Handing out a temporary password over the phone means it ends up
+ * written down, reused, and never changed.
+ */
+api.post("/admin/customers", async (c) => {
+  const admin = requireAdmin(c);
+  if (admin instanceof Response) return admin;
+  const body = await c.req.json().catch(() => ({}));
+  const name = String(body.name || "").trim().slice(0, 120);
+  const email = String(body.email || "").trim().toLowerCase();
+  const phone = body.phone ? String(body.phone).trim().slice(0, 40) : null;
+  if (name.length < 2) return bad(c, "Please enter the customer's name");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, "Please enter a valid email");
+  if (db.query("SELECT id FROM users WHERE email = ?").get(email)) {
+    return bad(c, "An account with this email already exists", 409);
+  }
+
+  const unusable = await Bun.password.hash(crypto.randomUUID() + crypto.randomUUID());
+  const res = db.run("INSERT INTO users (name, email, password_hash, role, phone) VALUES (?, ?, ?, 'customer', ?)", [
+    name,
+    email,
+    unusable,
+    phone,
+  ]);
+  const userId = Number(res.lastInsertRowid);
+
+  // The first property is optional but almost always known on the phone, so offering it here
+  // saves the admin a second trip through a different form.
+  const address = body.address ? String(body.address).trim().slice(0, 200) : "";
+  const city = body.city ? String(body.city).trim().slice(0, 80) : "";
+  let propertyId: number | null = null;
+  if (address && city) {
+    const p = db.run(
+      "INSERT INTO properties (user_id, label, address, city, property_type, notes) VALUES (?, ?, ?, ?, ?, ?)",
+      [
+        userId,
+        String(body.label || "Home").trim().slice(0, 60) || "Home",
+        address,
+        city,
+        PROPERTY_TYPES.includes(String(body.property_type)) ? String(body.property_type) : "residential",
+        body.notes ? String(body.notes).trim().slice(0, 500) : null,
+      ]
+    );
+    propertyId = Number(p.lastInsertRowid);
+    db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
+  }
+
+  const url = resetUrl(c, createResetToken(userId, "admin"));
+  deliverResetLink(email, url, "admin");
+  return c.json({ ok: true, id: userId, propertyId, setupUrl: url });
+});
+
+api.post("/admin/properties", async (c) => {
+  const admin = requireAdmin(c);
+  if (admin instanceof Response) return admin;
+  const body = await c.req.json().catch(() => ({}));
+  const userId = Number(body.user_id);
+  if (!db.query("SELECT id FROM users WHERE id = ?").get(userId)) return bad(c, "Customer not found", 404);
+  const label = String(body.label || "").trim().slice(0, 60) || "Property";
+  const address = String(body.address || "").trim().slice(0, 200);
+  const city = String(body.city || "").trim().slice(0, 80);
+  if (!address) return bad(c, "Please enter a street address");
+  if (!city) return bad(c, "Please enter a city");
+  const type = PROPERTY_TYPES.includes(String(body.property_type)) ? String(body.property_type) : "residential";
+  const res = db.run(
+    "INSERT INTO properties (user_id, label, address, city, property_type, notes) VALUES (?, ?, ?, ?, ?, ?)",
+    [userId, label, address, city, type, body.notes ? String(body.notes).trim().slice(0, 500) : null]
+  );
+  db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
+  return c.json({ ok: true, id: Number(res.lastInsertRowid) });
+});
+
+api.post("/admin/contracts", async (c) => {
+  const admin = requireAdmin(c);
+  if (admin instanceof Response) return admin;
+  const body = await c.req.json().catch(() => ({}));
+  const propertyId = Number(body.property_id);
+  if (!db.query("SELECT id FROM properties WHERE id = ?").get(propertyId)) {
+    return bad(c, "Property not found", 404);
+  }
+  // One live contract per property: two overlapping "active" rows and the dashboard silently
+  // shows whichever has the higher id, which is not a decision anyone made on purpose.
+  const clash = db.query("SELECT id FROM contracts WHERE property_id = ? AND status = 'active'").get(propertyId);
+  if (clash && (body.status ?? "active") === "active") {
+    return bad(c, "That property already has an active contract. Pause or end it first.", 409);
+  }
+
+  const plan = String(body.plan || "Seasonal").trim().slice(0, 80) || "Seasonal";
+  const season = String(body.season || "Nov–Apr").trim().slice(0, 40) || "Nov–Apr";
+  const trigger = body.trigger_cm != null ? Math.max(1, Math.min(15, Number(body.trigger_cm))) : 5;
+  const response = body.response_hrs != null ? Math.max(1, Math.min(24, Number(body.response_hrs))) : 2;
+  const status = isContractStatus(body.status) ? body.status : "active";
+  const price = body.price_cents != null ? Math.max(0, Math.round(Number(body.price_cents))) : null;
+  const res = db.run(
+    `INSERT INTO contracts (property_id, plan, season, trigger_cm, response_hrs, price_cents, status, start_date, end_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      propertyId,
+      plan,
+      season,
+      trigger,
+      response,
+      price,
+      status,
+      body.start_date ? String(body.start_date).slice(0, 10) : null,
+      body.end_date ? String(body.end_date).slice(0, 10) : null,
+    ]
+  );
+  return c.json({ ok: true, id: Number(res.lastInsertRowid) });
+});
+
+/** Mint a fresh setup/reset link for a customer who is locked out and has phoned in. */
+api.post("/admin/customers/:id/reset-link", (c) => {
+  const admin = requireAdmin(c);
+  if (admin instanceof Response) return admin;
+  const id = Number(c.req.param("id"));
+  const customer = db.query("SELECT id, email FROM users WHERE id = ? AND role = 'customer'").get(id) as
+    | { id: number; email: string }
+    | null;
+  if (!customer) return bad(c, "Customer not found", 404);
+  const url = resetUrl(c, createResetToken(customer.id, "admin"));
+  deliverResetLink(customer.email, url, "admin");
+  return c.json({ ok: true, url });
 });
 
 api.get("/admin/jobs", (c) => {

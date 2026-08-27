@@ -23,6 +23,7 @@ import {
 import { ApiError, api, errorMessage, useLoader, useSession } from "@/lib/api";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/states";
 import { CONTACT, ICE, NAVY } from "@/lib/brand";
+import { fmtDate } from "@/lib/dates";
 import { useDocumentHead } from "@/lib/head";
 
 
@@ -57,15 +58,6 @@ const TABS = [
   { id: "contract", label: "My contract", icon: FileSignature },
   { id: "alerts", label: "Alerts", icon: Bell },
 ] as const;
-
-function fmtDate(d: string | null | undefined, withTime = false) {
-  if (!d) return "—";
-  return new Date(d).toLocaleString("en-CA", {
-    month: "short",
-    day: "numeric",
-    ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
-  });
-}
 
 function statusStyle(status: Visit["status"]) {
   switch (status) {

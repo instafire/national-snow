@@ -12,6 +12,7 @@ import { CloudSnow, Snowflake, Thermometer, Wind, Clock } from "lucide-react";
 import { useConditions } from "@/lib/site-data";
 import { openQuote } from "@/components/quote-dialog";
 import { ICE } from "@/lib/brand";
+import { minutesSince } from "@/lib/dates";
 
 
 const STATUS_STYLE: Record<
@@ -26,7 +27,7 @@ const STATUS_STYLE: Record<
 };
 
 function timeAgo(iso: string): string {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  const mins = minutesSince(iso);
   if (mins < 1) return "just now";
   if (mins === 1) return "1 min ago";
   if (mins < 60) return `${mins} min ago`;

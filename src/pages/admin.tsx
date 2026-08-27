@@ -5,7 +5,10 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   FileText,
+  KeyRound,
   Loader2,
   LogOut,
   Mail,
@@ -15,6 +18,7 @@ import {
   Snowflake,
   Trash2,
   Truck,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -34,6 +38,7 @@ import {
   type QuoteStatus,
 } from "@/lib/statuses";
 import { ICE, NAVY } from "@/lib/brand";
+import { fmtDate } from "@/lib/dates";
 import { useDocumentHead } from "@/lib/head";
 
 
@@ -45,7 +50,7 @@ type Quote = {
 type Customer = {
   id: number; name: string; email: string; phone: string | null; created_at: string;
   properties: { id: number; label: string; address: string; city: string; property_type: string }[];
-  contracts: { id: number; plan: string; season: string; trigger_cm: number; response_hrs: number; status: string; price_cents: number; start_date: string | null; end_date: string | null; property_address: string | null }[];
+  contracts: { id: number; property_id: number; plan: string; season: string; trigger_cm: number; response_hrs: number; status: string; price_cents: number; start_date: string | null; end_date: string | null; property_address: string | null }[];
 };
 type Job = {
   id: number; service: string; status: JobStatus;
@@ -54,10 +59,12 @@ type Job = {
   customer_name: string; customer_email: string; label: string; address: string; city: string;
 };
 type AlertItem = { id: number; title: string; message: string; severity: string; created_at: string };
+type PendingReset = { user_id: number; name: string; email: string; created_at: string; url: string };
 type Overview = {
   stats: { customers: number; properties: number; activeContracts: number; jobsToday: number; newQuotes: number };
   recentVisits: (Job & { customer_name: string })[];
   recentQuotes: Quote[];
+  pendingResets: PendingReset[];
 };
 
 const TABS = [
@@ -69,11 +76,6 @@ const TABS = [
 ] as const;
 
 const PROOF_PHOTOS = ["/images/driveway-after.webp", "/images/work-1.webp", "/images/work-2.webp", "/images/work-3.webp", "/images/hero-day.webp"];
-
-function fmtDate(d: string | null | undefined, withTime = false) {
-  if (!d) return "—";
-  return new Date(d).toLocaleString("en-CA", { month: "short", day: "numeric", ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}) });
-}
 
 /** Quote forms only require an email, so `name` really can be empty. */
 function quoteName(q: Quote) {
@@ -93,6 +95,125 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const inputCls = "w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-neutral-400";
+
+const PROPERTY_TYPES = ["residential", "commercial", "industrial", "institutional"] as const;
+
+const BLANK_CUSTOMER = { name: "", email: "", phone: "", label: "Home", address: "", city: "", property_type: "residential" };
+const BLANK_PROPERTY = { label: "Home", address: "", city: "", property_type: "residential", notes: "" };
+const BLANK_CONTRACT = {
+  property_id: "",
+  plan: "Seasonal",
+  season: "Nov–Apr",
+  trigger_cm: "5",
+  response_hrs: "2",
+  price: "",
+  status: "active",
+  start_date: "",
+  end_date: "",
+};
+
+/**
+ * A one-time link the admin has to get into a customer's hands — the setup link for an
+ * account created on their behalf, or a reset for someone locked out.
+ *
+ * Copy is the primary action because reading a 64-character token down a phone line is not a
+ * plan. The warning is not decoration: this link sets a password without asking for the old
+ * one, so the only thing standing between it and an account takeover is the admin checking
+ * who they are talking to first.
+ */
+function LinkHandoff({ title, url, onDone }: { title: string; url: string; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard access needs a secure context and can be blocked outright. Selecting the
+      // text is a worse experience but it is never a dead end.
+      const el = document.getElementById("handoff-url") as HTMLInputElement | null;
+      el?.select();
+    }
+  }
+
+  return (
+    <div className="rounded-2xl p-5 ring-1 ring-black/5" style={{ background: "#eef4fc" }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <KeyRound className="mt-0.5 size-4 shrink-0" style={{ color: ICE }} />
+          <div>
+            <p className="text-sm font-semibold">{title}</p>
+            <p className="mt-0.5 text-xs text-neutral-500">
+              Confirm who you're talking to before you send this — it sets their password without
+              asking for the old one. It works once, then it's dead.
+            </p>
+          </div>
+        </div>
+        <button type="button" onClick={onDone} aria-label="Dismiss link" className="-m-1 rounded-full p-1 text-neutral-400 hover:bg-black/5 hover:text-neutral-700">
+          <X className="size-4" />
+        </button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input id="handoff-url" readOnly value={url} onFocus={(e) => e.target.select()} className={`${inputCls} font-mono2 min-w-0 flex-1 text-[11px]`} />
+        <button
+          type="button"
+          onClick={copy}
+          className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+          style={{ background: copied ? "#1b7a3d" : ICE }}
+        >
+          {copied ? <CheckCircle2 className="size-4" /> : <Copy className="size-4" />}
+          {copied ? "Copied" : "Copy link"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A create form that stays folded away until it is wanted, so the lists stay readable. */
+function Disclosure({
+  open,
+  onToggle,
+  label,
+  icon: Icon,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  label: string;
+  icon: typeof Plus;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl bg-white ring-1 ring-black/5">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2.5 px-5 py-4 text-left text-sm font-semibold text-neutral-700 hover:text-neutral-900"
+      >
+        <Icon className="size-4" style={{ color: ICE }} />
+        <span className="flex-1">{label}</span>
+        <ChevronDown className={`size-4 text-neutral-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <div className="border-t border-neutral-100 p-5">{children}</div>}
+    </div>
+  );
+}
+
+function SubmitRow({ busy, label }: { busy: boolean; label: string }) {
+  return (
+    <button
+      type="submit"
+      disabled={busy}
+      className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+      style={{ background: ICE }}
+    >
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+      {label}
+    </button>
+  );
+}
 
 export default function Admin() {
   const { user, loading, logout } = useSession();
@@ -126,6 +247,15 @@ export default function Admin() {
   const [busy, setBusy] = useState(false);
   /** Write failures used to be swallowed entirely; they now surface as a toast. */
   const [toast, setToast] = useState<{ kind: "error" | "ok"; text: string } | null>(null);
+
+  /** The one-time setup/reset link a create or reset action just produced. */
+  const [handoff, setHandoff] = useState<{ title: string; url: string } | null>(null);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [newCustomer, setNewCustomer] = useState(BLANK_CUSTOMER);
+  const [newPropOpen, setNewPropOpen] = useState(false);
+  const [newProp, setNewProp] = useState(BLANK_PROPERTY);
+  const [newContractOpen, setNewContractOpen] = useState(false);
+  const [newContract, setNewContract] = useState(BLANK_CONTRACT);
 
   useEffect(() => {
     if (!loading && !isAdmin) window.location.href = "/login";
@@ -177,6 +307,12 @@ export default function Admin() {
 
   async function openCustomer(id: number) {
     setCustomerError(null);
+    // Fold the create forms away when switching customers, or a half-typed property would
+    // silently be filed against whoever was clicked next.
+    setNewPropOpen(false);
+    setNewContractOpen(false);
+    setNewProp(BLANK_PROPERTY);
+    setNewContract(BLANK_CONTRACT);
     try {
       const d = await api<{ customer: Customer; visits: Job[] }>(`/api/admin/customers/${id}`);
       setSelectedCustomer({ ...d.customer, visits: d.visits });
@@ -186,10 +322,94 @@ export default function Admin() {
     }
   }
 
+  /** Refetch the selected customer without resetting the forms around it. */
+  async function refreshCustomer(id: number) {
+    const d = await api<{ customer: Customer; visits: Job[] }>(`/api/admin/customers/${id}`);
+    setSelectedCustomer({ ...d.customer, visits: d.visits });
+  }
+
+  async function createCustomer(e: React.FormEvent) {
+    e.preventDefault();
+    await write(async () => {
+      const res = await api<{ id: number; setupUrl: string }>("/api/admin/customers", {
+        method: "POST",
+        body: {
+          name: newCustomer.name,
+          email: newCustomer.email,
+          phone: newCustomer.phone || null,
+          // Address and city travel together — the server only files a property when it has both.
+          label: newCustomer.label,
+          address: newCustomer.address,
+          city: newCustomer.city,
+          property_type: newCustomer.property_type,
+        },
+      });
+      setHandoff({ title: `Setup link for ${newCustomer.name}`, url: res.setupUrl });
+      setNewCustomer(BLANK_CUSTOMER);
+      setNewCustomerOpen(false);
+      loadCustomers();
+      loadOverview();
+      await openCustomer(res.id);
+    }, "Customer created");
+  }
+
+  async function createProperty(e: React.FormEvent) {
+    e.preventDefault();
+    const owner = selectedCustomer;
+    if (!owner) return;
+    await write(async () => {
+      await api("/api/admin/properties", { method: "POST", body: { user_id: owner.id, ...newProp } });
+      setNewProp(BLANK_PROPERTY);
+      setNewPropOpen(false);
+      await refreshCustomer(owner.id);
+      loadCustomers();
+      loadOverview();
+    }, "Property added");
+  }
+
+  async function createContract(e: React.FormEvent) {
+    e.preventDefault();
+    const owner = selectedCustomer;
+    if (!owner || !newContract.property_id) return;
+    await write(async () => {
+      await api("/api/admin/contracts", {
+        method: "POST",
+        body: {
+          property_id: Number(newContract.property_id),
+          plan: newContract.plan,
+          season: newContract.season,
+          trigger_cm: Number(newContract.trigger_cm),
+          response_hrs: Number(newContract.response_hrs),
+          // Dollars in the form, cents in the column. Blank means "price not agreed yet",
+          // which is a real state on a contract that has been drawn up but not signed.
+          price_cents: newContract.price === "" ? null : Math.round(Number(newContract.price) * 100),
+          status: newContract.status,
+          start_date: newContract.start_date || null,
+          end_date: newContract.end_date || null,
+        },
+      });
+      setNewContract(BLANK_CONTRACT);
+      setNewContractOpen(false);
+      await refreshCustomer(owner.id);
+      loadCustomers();
+      loadOverview();
+    }, "Contract created");
+  }
+
+  async function sendResetLink(id: number, name: string) {
+    await write(async () => {
+      const res = await api<{ url: string }>(`/api/admin/customers/${id}/reset-link`, { method: "POST" });
+      setHandoff({ title: `Password reset link for ${name}`, url: res.url });
+      loadOverview();
+    });
+  }
+
   async function saveContract(contractId: number, patch: Record<string, unknown>) {
     await write(async () => {
       await api(`/api/admin/contracts/${contractId}`, { method: "PATCH", body: patch });
-      if (selectedCustomer) await openCustomer(selectedCustomer.id);
+      // refreshCustomer, not openCustomer: this fires on blur, and openCustomer folds the create
+      // forms away — tabbing out of a contract field would have wiped a half-typed new one.
+      if (selectedCustomer) await refreshCustomer(selectedCustomer.id);
     }, "Contract saved");
   }
 
@@ -297,6 +517,17 @@ export default function Admin() {
           ))}
         </nav>
 
+        {/*
+          Sits above the tab content rather than inside one tab, because the two things that
+          produce a link live on different tabs (create-a-customer on Customers, the reset
+          queue on Overview) and it must not vanish if the admin switches tab mid-handoff.
+        */}
+        {handoff && (
+          <div className="mb-6">
+            <LinkHandoff title={handoff.title} url={handoff.url} onDone={() => setHandoff(null)} />
+          </div>
+        )}
+
         {tab === "overview" && (
           <LoadState
             loading={overviewL.loading}
@@ -324,6 +555,41 @@ export default function Admin() {
                 </div>
               ))}
             </div>
+
+            {/*
+              Password-help queue. Rendered only when it isn't empty, so on a normal morning the
+              overview looks exactly as it did — but a customer who asked for a reset can't sit
+              unnoticed either, because handing the link over is a human step here. See the
+              comment on /auth/forgot in src/server/api.ts.
+            */}
+            {ov.pendingResets.length > 0 && (
+              <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
+                <div className="flex items-center gap-2.5">
+                  <KeyRound className="size-4" style={{ color: ICE }} />
+                  <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                    Waiting on a password reset
+                  </p>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {ov.pendingResets.map((r) => (
+                    <div key={r.user_id} className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{r.name}</p>
+                        <p className="truncate text-xs text-neutral-400">{r.email} · asked {fmtDate(r.created_at, true)}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHandoff({ title: `Password reset link for ${r.name}`, url: r.url })}
+                        className="font-mono2 shrink-0 rounded-full px-3.5 py-2 text-[11px] uppercase tracking-[0.14em] text-white"
+                        style={{ background: ICE }}
+                      >
+                        Get link
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
@@ -461,6 +727,69 @@ export default function Admin() {
           <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
             <div className="space-y-3">
               <h2 className="font-display text-2xl">Customers</h2>
+
+              {/*
+                Someone who phoned in still needs an account, and until now the only way to get
+                one was for the customer to sign up themselves — which meant the office either
+                talked them through it or kept them on paper.
+              */}
+              <Disclosure
+                open={newCustomerOpen}
+                onToggle={() => setNewCustomerOpen(!newCustomerOpen)}
+                label="Add a customer"
+                icon={UserPlus}
+              >
+                <form onSubmit={createCustomer} className="space-y-3">
+                  <Field label="Name">
+                    <input className={inputCls} value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} placeholder="Jordan Beaulieu" required />
+                  </Field>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Email">
+                      <input className={inputCls} type="email" value={newCustomer.email} onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })} placeholder="jordan@example.com" required />
+                    </Field>
+                    <Field label="Phone (optional)">
+                      <input className={inputCls} type="tel" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} placeholder="(416) 555-0142" />
+                    </Field>
+                  </div>
+
+                  {/*
+                    The first property is optional here on purpose. It is almost always known on
+                    the phone, so asking now saves a second trip through a different form — but a
+                    caller who only wants an account on file shouldn't be blocked on an address.
+                    The server files the property only when address and city both arrive.
+
+                    The rule above it is doing real work: without a divider this heading read as
+                    the label for the address field below rather than a section break, so the
+                    "optional" looked like it applied to the street address alone.
+                  */}
+                  <p className="font-mono2 mt-5 border-t border-neutral-100 pt-4 text-[10px] uppercase tracking-[0.18em] text-neutral-400">
+                    First property — optional
+                  </p>
+                  <Field label="Street address">
+                    <input className={inputCls} value={newCustomer.address} onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })} placeholder="42 Maplewood Dr" />
+                  </Field>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Field label="City">
+                      <input className={inputCls} value={newCustomer.city} onChange={(e) => setNewCustomer({ ...newCustomer, city: e.target.value })} placeholder="Etobicoke" />
+                    </Field>
+                    <Field label="Label">
+                      <input className={inputCls} value={newCustomer.label} onChange={(e) => setNewCustomer({ ...newCustomer, label: e.target.value })} placeholder="Home" />
+                    </Field>
+                    <Field label="Type">
+                      <select className={inputCls} value={newCustomer.property_type} onChange={(e) => setNewCustomer({ ...newCustomer, property_type: e.target.value })}>
+                        {PROPERTY_TYPES.map((t) => <option key={t}>{t}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+
+                  <p className="rounded-xl bg-neutral-50 px-3.5 py-2.5 text-xs leading-relaxed text-neutral-500">
+                    No password is set here. You'll get a one-time setup link to pass on so they
+                    choose their own.
+                  </p>
+                  <SubmitRow busy={busy} label="Create customer" />
+                </form>
+              </Disclosure>
+
               <LoadState
                 loading={customersL.loading}
                 error={customersL.error}
@@ -468,7 +797,7 @@ export default function Admin() {
                 reload={customersL.reload}
                 rows={3}
                 isEmpty={(cs) => cs.length === 0}
-                empty={<EmptyBlock title="No customers yet" hint="Accounts appear here as soon as someone signs up through the portal." icon={Users} />}
+                empty={<EmptyBlock title="No customers yet" hint="Accounts appear here as soon as someone signs up through the portal — or add one yourself with the form above." icon={Users} />}
               >
                 {(cs) => (
                   <div className="space-y-3">
@@ -508,8 +837,25 @@ export default function Admin() {
               ) : (
                 <div className="space-y-4">
                   <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                    <p className="text-lg font-semibold">{selectedCustomer.name}</p>
-                    <p className="text-sm text-neutral-500">{selectedCustomer.email}{selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}</p>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-lg font-semibold">{selectedCustomer.name}</p>
+                        <p className="text-sm text-neutral-500">{selectedCustomer.email}{selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}</p>
+                      </div>
+                      {/*
+                        For the call that starts "I can't get in." Deliberately not automatic:
+                        minting a link is minting a password bypass, so it happens when a person
+                        decides it should, and the copy on the panel says to verify who's asking.
+                      */}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => sendResetLink(selectedCustomer.id, selectedCustomer.name)}
+                        className="font-mono2 flex shrink-0 items-center gap-1.5 rounded-full border border-neutral-200 px-3.5 py-2 text-[11px] uppercase tracking-[0.14em] text-neutral-600 transition hover:border-neutral-400 hover:text-neutral-900 disabled:opacity-60"
+                      >
+                        <KeyRound className="size-3.5" /> Reset link
+                      </button>
+                    </div>
                     <div className="mt-4 space-y-2">
                       {selectedCustomer.properties.map((p) => (
                         <div key={p.id} className="flex items-center gap-3 rounded-xl bg-[#fdfaf3] px-4 py-3 ring-1 ring-black/5">
@@ -523,6 +869,36 @@ export default function Admin() {
                       {selectedCustomer.properties.length === 0 && <p className="text-sm text-neutral-400">No properties on file.</p>}
                     </div>
                   </div>
+
+                  <Disclosure
+                    open={newPropOpen}
+                    onToggle={() => setNewPropOpen(!newPropOpen)}
+                    label={`Add a property for ${selectedCustomer.name.split(" ")[0]}`}
+                    icon={Building2}
+                  >
+                    <form onSubmit={createProperty} className="space-y-3">
+                      <Field label="Street address">
+                        <input className={inputCls} value={newProp.address} onChange={(e) => setNewProp({ ...newProp, address: e.target.value })} placeholder="1180 Lakeshore Plaza" required />
+                      </Field>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <Field label="City">
+                          <input className={inputCls} value={newProp.city} onChange={(e) => setNewProp({ ...newProp, city: e.target.value })} placeholder="Mississauga" required />
+                        </Field>
+                        <Field label="Label">
+                          <input className={inputCls} value={newProp.label} onChange={(e) => setNewProp({ ...newProp, label: e.target.value })} placeholder="Home" />
+                        </Field>
+                        <Field label="Type">
+                          <select className={inputCls} value={newProp.property_type} onChange={(e) => setNewProp({ ...newProp, property_type: e.target.value })}>
+                            {PROPERTY_TYPES.map((t) => <option key={t}>{t}</option>)}
+                          </select>
+                        </Field>
+                      </div>
+                      <Field label="Crew notes (optional)">
+                        <input className={inputCls} value={newProp.notes} onChange={(e) => setNewProp({ ...newProp, notes: e.target.value })} placeholder="Corner lot — salt the side walkway too" />
+                      </Field>
+                      <SubmitRow busy={busy} label="Add property" />
+                    </form>
+                  </Disclosure>
 
                   {selectedCustomer.contracts.map((k) => (
                     <div key={k.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
@@ -559,6 +935,78 @@ export default function Admin() {
                       </div>
                     </div>
                   ))}
+
+                  <Disclosure
+                    open={newContractOpen}
+                    onToggle={() => setNewContractOpen(!newContractOpen)}
+                    label="Draw up a contract"
+                    icon={FileText}
+                  >
+                    {selectedCustomer.properties.length === 0 ? (
+                      <p className="text-sm text-neutral-500">
+                        A contract is attached to a property, so add one above first.
+                      </p>
+                    ) : (
+                      <form onSubmit={createContract} className="space-y-3">
+                        <Field label="Property">
+                          <select
+                            className={inputCls}
+                            value={newContract.property_id}
+                            onChange={(e) => setNewContract({ ...newContract, property_id: e.target.value })}
+                            required
+                          >
+                            <option value="">Select a property…</option>
+                            {/*
+                              Only this customer's properties, and a property that already has a
+                              live contract is shown but not selectable — the server rejects a
+                              second active one, and a disabled option with the reason on it beats
+                              an error toast after the form is filled in.
+                            */}
+                            {selectedCustomer.properties.map((p) => {
+                              const taken = selectedCustomer.contracts.some(
+                                (k) => k.status === "active" && k.property_id === p.id
+                              );
+                              return (
+                                <option key={p.id} value={p.id} disabled={taken}>
+                                  {p.label} — {p.address}, {p.city}
+                                  {taken ? " (already under contract)" : ""}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </Field>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Field label="Plan">
+                            <input className={inputCls} value={newContract.plan} onChange={(e) => setNewContract({ ...newContract, plan: e.target.value })} placeholder="Seasonal" />
+                          </Field>
+                          <Field label="Season">
+                            <input className={inputCls} value={newContract.season} onChange={(e) => setNewContract({ ...newContract, season: e.target.value })} placeholder="Nov–Apr" />
+                          </Field>
+                          <Field label="Trigger (cm)">
+                            <input className={inputCls} type="number" min={1} max={15} value={newContract.trigger_cm} onChange={(e) => setNewContract({ ...newContract, trigger_cm: e.target.value })} />
+                          </Field>
+                          <Field label="Response (hrs)">
+                            <input className={inputCls} type="number" min={1} max={24} value={newContract.response_hrs} onChange={(e) => setNewContract({ ...newContract, response_hrs: e.target.value })} />
+                          </Field>
+                          <Field label="Season price ($ CAD)">
+                            <input className={inputCls} type="number" min={0} step="0.01" value={newContract.price} onChange={(e) => setNewContract({ ...newContract, price: e.target.value })} placeholder="Leave blank if not agreed" />
+                          </Field>
+                          <Field label="Status">
+                            <select className={inputCls} value={newContract.status} onChange={(e) => setNewContract({ ...newContract, status: e.target.value })}>
+                              {CONTRACT_STATUSES.map((s) => <option key={s}>{s}</option>)}
+                            </select>
+                          </Field>
+                          <Field label="Starts">
+                            <input className={inputCls} type="date" value={newContract.start_date} onChange={(e) => setNewContract({ ...newContract, start_date: e.target.value })} />
+                          </Field>
+                          <Field label="Ends">
+                            <input className={inputCls} type="date" value={newContract.end_date} onChange={(e) => setNewContract({ ...newContract, end_date: e.target.value })} />
+                          </Field>
+                        </div>
+                        <SubmitRow busy={busy} label="Create contract" />
+                      </form>
+                    )}
+                  </Disclosure>
 
                   <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                     <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Visit history</p>

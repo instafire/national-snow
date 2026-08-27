@@ -19,6 +19,7 @@ import { openQuote } from "@/components/quote-dialog";
 import CityScene from "@/components/city-map";
 import { cityMapFor, plateCityFor } from "@/lib/city-maps";
 import { ICE, INK, TUNGSTEN } from "@/lib/brand";
+import { fmtDate } from "@/lib/dates";
 
 
 export const YARD_EVENT = "ns:open-yard";
@@ -70,8 +71,7 @@ type PlaceData = {
 };
 
 function fmt(d: string | null | undefined) {
-  if (!d) return "—";
-  return new Date(d).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return fmtDate(d, true);
 }
 
 export default function MapPortal() {
