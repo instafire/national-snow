@@ -453,9 +453,10 @@ function PlaceSheet({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Resolved from the clicked label alone, so the scene can open before the
-  // forecast lands. A landmark opens the plate of the city it sits in (Square One
-  // -> Mississauga); Caledon and Woodbridge keep their own plate even though they
-  // borrow a neighbouring city's forecast.
+  // forecast lands. A landmark opens the plate of the city it sits in (Bridle Path
+  // -> North York); Caledon and Woodbridge keep their own plate even though they
+  // borrow a neighbouring city's forecast. Both sides of that read the one table in
+  // `lib/map-places.ts` — they were separate copies once and disagreed.
   const cityMap = cityMapFor(name);
   const cityMapTitle = plateCityFor(name);
 
@@ -501,19 +502,32 @@ function PlaceSheet({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
           <p className="min-w-0 flex-1 text-[13px] leading-snug text-pretty text-white/80">{data.copy.body}</p>
           {data.forecast && (
-            <div className="flex shrink-0 gap-4 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">
-              <div>
-                <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">Now</p>
-                <p className="font-display text-lg leading-tight text-white">{data.forecast.tempC}°</p>
+            <div className="flex shrink-0 flex-col gap-1 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">
+              <div className="flex gap-4">
+                <div>
+                  <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">Now</p>
+                  <p className="font-display text-lg leading-tight text-white">{data.forecast.tempC}°</p>
+                </div>
+                <div>
+                  <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">24h</p>
+                  <p className="font-display text-lg leading-tight text-white">{data.forecast.snowNext24Cm} cm</p>
+                </div>
+                <div>
+                  <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">Ground</p>
+                  <p className="font-display text-lg leading-tight text-white">{data.forecast.snowDepthCm} cm</p>
+                </div>
               </div>
-              <div>
-                <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">24h</p>
-                <p className="font-display text-lg leading-tight text-white">{data.forecast.snowNext24Cm} cm</p>
-              </div>
-              <div>
-                <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">Ground</p>
-                <p className="font-display text-lg leading-tight text-white">{data.forecast.snowDepthCm} cm</p>
-              </div>
+              {/* Caledon and Woodbridge have no weather station of their own and borrow a
+                  neighbour's (see `lib/map-places.ts`). Name whose it is: the heading above
+                  now correctly reads "Caledon", so an unattributed number under it would be
+                  read as a Caledon measurement. This line is the disclosure — it used to be
+                  implicit in the heading itself saying "Brampton", which fixed the honesty
+                  problem by mislabelling the place instead. */}
+              {data.forecast.city.toLowerCase() !== data.city.toLowerCase() && (
+                <p className="font-mono2 text-[9px] uppercase tracking-[0.14em] text-white/55">
+                  {data.forecast.city} reading
+                </p>
+              )}
             </div>
           )}
           <div className="flex shrink-0 gap-2">

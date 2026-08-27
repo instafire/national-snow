@@ -3,6 +3,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { Context } from "hono";
 import { db, seed } from "./db";
 import { COMPANY_STATS, yearsRunning } from "../lib/company";
+import { cityForPlace, forecastCityFor } from "../lib/map-places";
 import { getConditions, seasonInfo } from "./weather";
 import {
   CONTRACT_STATUSES,
@@ -271,22 +272,6 @@ api.get("/conditions", async (c) => {
   return c.json(data, 200, { "Cache-Control": "public, max-age=300" });
 });
 
-const LANDMARK_CITY: Record<string, string> = {
-  Caledon: "Brampton",
-  Woodbridge: "Vaughan",
-  "Pearson YYZ": "Mississauga",
-  "Square One": "Mississauga",
-  "CN Tower · Downtown": "Toronto",
-  "York University": "North York",
-  "Hospital Row": "Toronto",
-  "Bridle Path": "Toronto",
-  "High Park": "Etobicoke",
-  "Scarborough Bluffs": "Scarborough",
-  "GO Lakeshore": "Toronto",
-  "Lake Ontario": "Toronto",
-  "our plows run all night": "Toronto",
-};
-
 const PLACE_COPY: Record<string, { title: string; body: string; service?: string }> = {
   Caledon: { title: "Caledon routes", body: "Hill lots and long rural drives. Crews stage out of the Brampton yard before dawn.", service: "Driveway + walkway" },
   Brampton: { title: "Brampton routes", body: "Our home yard. Residential and plaza routes roll from 30 Intermodal all night.", service: "Driveway + walkway" },
@@ -318,8 +303,14 @@ api.get("/map/place", async (c) => {
   const name = String(c.req.query("name") || "").trim();
   if (!name) return bad(c, "Missing place");
   const conditions = await getConditions();
-  const mapped = LANDMARK_CITY[name] || name;
-  const forecast = conditions.cities.find((x) => x.city.toLowerCase() === mapped.toLowerCase()) ?? null;
+  /* `city` is the real city this place is in — it is what the panel prints, what a "Watch this
+     city" click stores, and what the quote dialog is prefilled with, so it has to be the city
+     whose plate we just opened. `forecastCity` is only for the weather lookup and differs solely
+     for Caledon and Woodbridge, which have no station of their own. Those were one value until
+     they drifted; see `lib/map-places.ts`. */
+  const city = cityForPlace(name);
+  const forecastCity = forecastCityFor(city);
+  const forecast = conditions.cities.find((x) => x.city.toLowerCase() === forecastCity.toLowerCase()) ?? null;
   const copy = PLACE_COPY[name] ?? {
     title: name,
     body: "This pin is on our overnight coverage. Ask for a quote and we will add it to a route.",
@@ -329,17 +320,17 @@ api.get("/map/place", async (c) => {
   let watched = false;
   let myProperty: { id: number; label: string; address: string; city: string } | null = null;
   if (user) {
-    watched = Boolean(db.query("SELECT id FROM city_watches WHERE user_id = ? AND city = ?").get(user.id, mapped));
+    watched = Boolean(db.query("SELECT id FROM city_watches WHERE user_id = ? AND city = ?").get(user.id, city));
     myProperty =
       (db
         .query("SELECT id, label, address, city FROM properties WHERE user_id = ? AND city = ? COLLATE NOCASE ORDER BY id LIMIT 1")
-        .get(user.id, mapped) as any) ??
+        .get(user.id, city) as any) ??
       (db.query("SELECT id, label, address, city FROM properties WHERE user_id = ? ORDER BY id LIMIT 1").get(user.id) as any) ??
       null;
   }
   return c.json({
     name,
-    city: mapped,
+    city,
     forecast,
     region: conditions.region,
     copy,

@@ -774,8 +774,19 @@ prefilled quote CTA.
     box the plate is rendered into. Chips within 14% of an edge anchor to that edge;
     hotspot labels open left past 66% across (override with `side`).
   - `plateCityFor()` / `cityMapFor()` resolve a clicked chip to a plate, including
-    landmark chips (Square One → Mississauga). Caledon and Woodbridge keep their own
-    plates while borrowing a neighbour's forecast, which the panel discloses.
+    landmark chips (Bridle Path → North York). The chip → city table lives in
+    `src/lib/map-places.ts` and is read by **both** the client and `/api/map/place`.
+    It used to be two copies — `LANDMARK_PLATE` on the client and `LANDMARK_CITY` on the
+    server — and they drifted: "Bridle Path" was North York on one side and Toronto on the
+    other, so clicking it opened the North York plate while printing Toronto's weather,
+    prefilling Toronto into the quote and subscribing you to Toronto. Keep it one table.
+  - Caledon and Woodbridge keep their own plates, labels and watch rows while borrowing a
+    neighbour's forecast, because neither has an entry in `COVERAGE_CITIES`
+    (`server/weather.ts`). That borrow is a **separate** table (`FORECAST_STATION`) for a
+    reason: folding it back into the chip → city map is what made the server answer
+    "Brampton" for a Caledon click in the first place. The stat box names the station it
+    borrowed ("Brampton reading") — before, the disclosure was the panel calling the whole
+    place Brampton, which fixed the honesty problem by mislabelling the place.
 - **Scene**: `src/components/city-map.tsx` (`CityScene`)
   - Entrance: the plate scales up from `transform-origin` set to the clicked chip's
     viewport point, image settles from 1.1x, then landmark chips and hotspots arrive

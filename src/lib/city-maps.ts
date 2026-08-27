@@ -17,6 +17,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { PLACE_CITY } from "@/lib/map-places";
+
 /**
  * Per-city painted maps (public/images/cities/*.webp, 2400x1008).
  *
@@ -348,29 +350,11 @@ export const CITY_MAPS: Record<string, CityMap> = {
   },
 };
 
-/**
- * Landmark chips on the main coverage map open the plate of the city they sit in.
- * Keyed by the exact chip label in `MAP_LABELS`.
- */
-const LANDMARK_PLATE: Record<string, string> = {
-  "Pearson YYZ": "Mississauga",
-  "Square One": "Mississauga",
-  "CN Tower · Downtown": "Toronto",
-  "York University": "North York",
-  "Hospital Row": "Toronto",
-  "Bridle Path": "North York",
-  "High Park": "Etobicoke",
-  "Scarborough Bluffs": "Scarborough",
-  "GO Lakeshore": "Toronto",
-  "Lake Ontario": "Toronto",
-  "our plows run all night": "Brampton",
-};
-
 /** The city whose plate a clicked map label should open. */
 export function plateCityFor(name: string | undefined | null): string | null {
   if (!name) return null;
   if (CITY_MAPS[name]) return name;
-  const parent = LANDMARK_PLATE[name];
+  const parent = PLACE_CITY[name];
   return parent && CITY_MAPS[parent] ? parent : null;
 }
 
