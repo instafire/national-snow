@@ -5,7 +5,11 @@ This file provides guidance when working with code in this repository. The READM
 A snow-removal marketing site styled as a direct homage to zero.university's design language: photoreal desk-scene hero with serif + script typography, floating pill nav, scroll-driven horizontal isometric service map, painterly feature sections, a "...zero surprises" pricing moment, and a dark blueprint footer with a page-curl corner.
 
 ## Key files
-- `src/pages/home.tsx` — the entire site (all sections + scroll animations via `motion/react`)
+- `src/pages/home.tsx` — the public marketing page (all sections + scroll animations via `motion/react`)
+- `src/pages/dashboard.tsx`, `src/pages/admin.tsx`, `src/pages/auth.tsx` — the signed-in half of
+  the site: customer portal, office console, and the four auth screens. See
+  "The application half" below.
+- `src/server/api.ts`, `src/server/db.ts` — Hono API routes and the SQLite schema
 - `src/styles.css` — fonts, snowfall keyframes, paper/blueprint textures, glass surfaces
 - `public/images/`, `public/videos/` — everything the site actually serves
 - `media-archive/` — assets that were superseded (old hero videos, replaced stills, unused
@@ -36,7 +40,7 @@ A snow-removal marketing site styled as a direct homage to zero.university's des
   mid-page, so autoplaying on load would cost bandwidth for a box many visitors never
   reach. Under `prefers-reduced-motion` it stays on its poster frame.
 - Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
-- Coverage map: pinned 560vh section; a 2200px-wide map pans horizontally with scroll; 6 service cards (plaza, homes, school, estate, hospital, municipal) are pinned to map positions and slide up in sequence.
+- Coverage map: pinned 640vh section; a 2200px-wide map pans horizontally with scroll; 6 service cards (plaza, homes, school, estate, hospital, municipal) are pinned to map positions and slide up in sequence.
 - Features: three full-bleed `VideoFeature` panels, each with its own 10s loop:
   `StormFeature` (`/videos/storm-dispatch.mp4`, plow on a residential street, luma ~93/255),
   GPS/proof (`/videos/visit-proof.mp4`, technician photographing the visit; source is
@@ -67,22 +71,33 @@ This is a **Zo Site** - a web application running on a user's Zo computer that c
 
 ```
 .
-├── server.ts              # Main server (Hono + Vite middleware)
-├── index.html             # HTML entry point for React
+├── server.ts              # Main server (Hono + Vite middleware); mounts app.route("/api", api)
+├── index.tsx              # Zo entrypoint — one line: export { default } from "./server"
+├── index.html             # HTML entry point for React (browser entry is /src/main.tsx)
 ├── vite.config.ts         # Vite configuration
 ├── package.json           # Dependencies and scripts
 ├── zosite.json            # Zo deployment config (ports, env vars)
-├── public/                # Static assets (images, fonts, favicon)
-│   ├── favicon.svg        # Site favicon (replace with your own)
-│   └── images/
-│       └── pegasus.png    # Example image (loaded via <img src="/images/pegasus.png">)
+├── data/                  # SQLite database file (created on first boot, gitignored)
+├── public/                # Static assets — everything the site actually serves
+│   ├── favicon.svg
+│   ├── robots.txt         # Disallows the portal, admin, /_design and /api/
+│   ├── sitemap.xml        # The public page only
+│   ├── images/            # Stills, posters, og-cover.jpg; city plates in images/cities/
+│   └── videos/            # The six site clips (see "Scroll architecture")
 ├── backend-lib/
-│   └── zo-api.ts         # Helper for calling Zo API
+│   └── zo-api.ts          # Helper for calling Zo API
+├── tools/                 # PowerShell asset pipeline (build-site-videos, audit-media, …)
+├── media-archive/         # Superseded assets, deliberately outside public/
 └── src/
-    ├── main.tsx          # React entry point
-    ├── App.tsx           # Router setup
-    ├── styles.css        # Global styles
-    └── pages/            # Page components
+    ├── main.tsx           # React entry point
+    ├── App.tsx            # Router setup (9 routes — see "The application half")
+    ├── styles.css         # Global styles
+    ├── server/            # api.ts (routes), db.ts (schema + seed), weather.ts (Open-Meteo)
+    ├── lib/               # api, brand, city-maps, company, dates, head, site-data,
+    │                      #   statuses, utils, zo-theme
+    ├── components/        # city-map, conditions-banner, map-portal, quote-dialog, states,
+    │                      #   subscribe-pill, theme-provider, kit/, ui/ (shadcn)
+    └── pages/             # home, dashboard, admin, auth, not-found, _design
 ```
 
 ### Development vs Production
@@ -492,7 +507,9 @@ app.post("/api/users", async (c) => {
 
 ## Scripts
 
-- `bunx tsc --noEmit` - Type check
+- `bunx tsc --noEmit` - Type check. On installs where `bunx` is not on `PATH`, `bun x tsc
+  --noEmit` is the same thing. Note that `noUnusedLocals` is off in `tsconfig.json`, so this
+  will **not** flag an unused import — dead imports have to be caught by eye.
 
 ## Important Notes
 
@@ -601,9 +618,9 @@ Rules that keep this readable:
 
 ## Map rework (2026-08-12)
 
-- Coverage map uses the original `public/images/snow-map.webp` (3168x1344 isometric
+- Coverage map uses the original `public/images/snow-map.jpg` (3168x1344 isometric
   winter town). A previous hand-drawn `gta-map.svg` was tried and reverted — do not
-  bring it back; the illustrated webp is the keeper.
+  bring it back; the illustrated raster map is the keeper.
 - Real GTA labels are HTML overlay chips (`MAP_LABELS` in `src/pages/home.tsx`)
   rendered inside the panning `motion.div`, positioned in % of the image so they
   pan with the map. Kinds: `city` (white pill + blue dot), `hwy` (navy shield),
@@ -654,3 +671,172 @@ prefilled quote CTA.
   `map-portal.tsx` renders `CityScene` whenever the clicked label resolves to a
   plate and falls back to the small sheet otherwise (the yard note, unmapped pins).
   The forecast/watch/quote block renders inside the scene's bottom panel.
+
+## The application half (2026-08-26)
+
+The README above documents the marketing page. There is also a working application behind
+it — a customer portal and an office console — which had never been written up. Everything
+in this section is live code, not a plan.
+
+### Client routes (`src/App.tsx`)
+
+`/` marketing page · `/login` · `/signup` · `/forgot-password` · `/reset-password` ·
+`/dashboard` customer portal · `/admin` office console · `/_design` component kit ·
+`*` → `not-found.tsx`. Every route except `/` sets `noindex, nofollow` through
+`useDocumentHead` and is disallowed in `robots.txt`.
+
+### What the two consoles hold
+
+**Customer portal** (`src/pages/dashboard.tsx`) — five tabs: Overview, Track my visit,
+Visits & photo proof, My contract, Alerts. Everything on it comes from one `GET /dashboard`
+payload (user, properties, contracts, visits, alerts); the only write is
+`POST /dashboard/service-request`.
+
+**Office console** (`src/pages/admin.tsx`) — five tabs: Overview, Quotes inbox, Customers,
+Dispatch & jobs, Alerts. Overview carries the pending password-reset queue. Customers is
+where records get created by hand — customer, property and contract each behind a
+`Disclosure` so the tab does not open as a wall of forms — and where a setup or reset link is
+minted. A link is handed over through `LinkHandoff`, which sits **above** the tab content on
+purpose: the two places that mint a link live on different tabs, and the panel must not vanish
+if the admin switches tab mid-handoff.
+
+### Data (`src/server/db.ts`)
+
+`bun:sqlite` at `./data/national-snow.db` (gitignored), `journal_mode = WAL`,
+`foreign_keys = ON`. Eleven tables: `users`, `sessions`, `password_resets`, `quotes`,
+`properties`, `contracts`, `visits`, `alerts`, `reviews`, `subscribers`, `city_watches`,
+plus seven indexes.
+
+**Migrations are one `db.run()` of `CREATE TABLE IF NOT EXISTS` statements executed at
+import time.** Additive changes go into that same string. Two traps live there:
+
+- The whole schema is a **single template literal**, so a backtick anywhere inside it —
+  including inside a SQL comment — terminates the literal and the file stops parsing. This
+  has already cost one debugging session; there is a comment in the file saying so.
+- There is no down-migration and no version table. Changing an existing column means writing
+  the `ALTER TABLE` by hand.
+
+`seedIfEmpty()` runs only against an empty `users` table and creates the admin
+(`admin@nationalsnowremoval.ca`, password from `ADMIN_PASSWORD` or `snow-admin-2026`), two
+demo customers (`demo@example.com` / `fab@example.com`, both `demo1234`), three properties,
+two contracts, six visits, four quotes and two alerts. **`reviews` is deliberately not
+seeded** — see "Numbers and reviews" below. `pruneSessions()` then drops expired sessions
+and reset tokens older than a week.
+
+### Auth
+
+`ns_session` httpOnly cookie, 30-day expiry, `sessions` joined to `users` on every guarded
+request. Passwords go through `Bun.password.hash` / `.verify`. `useSession()` in
+`src/lib/api.ts` is the client half. `/dashboard` bounces anyone not signed in to `/login`;
+`/admin` bounces anyone whose role is not `admin`. `/login` and `/signup` bounce an
+already-signed-in visitor to their console — but `/forgot-password` and `/reset-password`
+deliberately do not, because someone following a reset link while signed in is usually doing it
+because another person is in the account.
+
+`src/pages/auth.tsx` serves all four screens off one `AuthMode` union, sharing `AuthShell`
+so they cannot drift apart in tone.
+
+### Password reset — and the missing mail transport
+
+**This project has no mail transport of any kind.** No SMTP config, no provider SDK, no API
+key. That constraint shapes the entire flow, and the flow is honest about it rather than
+pretending otherwise:
+
+1. A customer asks for a link at `/forgot-password`. `POST /auth/forgot` always answers
+   `{ ok: true }` whether or not the address exists — no user enumeration — and the
+   confirmation copy never claims an email was sent.
+2. The token appears on the admin console's **Overview** tab under pending resets.
+3. The office confirms who they are talking to on the phone and reads or copies the link over.
+
+`deliverResetLink()` in `src/server/api.ts` is the **single seam to change** when a mail
+provider is added; it currently logs `[password reset] <email> -> <url>`. Wire a provider
+there and the rest of the flow needs no changes.
+
+Rules baked into the tokens: single use, marked with `used_at` rather than deleted (so "already
+used" stays distinguishable from "never existed"); minting one spends any other live token for
+that user; redeeming one deletes **all** of that user's sessions; three requests per user per
+hour; 60-minute lifetime for a customer request, 7 days for the setup link an admin hands a new
+customer. `GET /auth/reset/:token` is checked before the form renders, so a dead link says so
+before anyone picks a password and types it twice.
+
+The same "no transport" caveat applies to **photo proof**: `visits.photo_url` is a real column
+the dashboard renders, but there is no file upload, so the admin picks from five site stills
+(`PROOF_PHOTOS` in `src/pages/admin.tsx`) when marking a visit cleared. Real uploads need a
+storage seam the same way mail needs a provider.
+
+### API (`src/server/api.ts`, 36 routes)
+
+Public: `/health`, `/conditions`, `/quote-options`, `POST /estimate`, `POST /quotes`,
+`/site/stats`, `/site/reviews`, `POST /site/subscribe`, `/map/place`,
+`POST|DELETE /map/watch`.
+Auth: `POST /auth/signup|login|logout|forgot|reset`, `GET /auth/me`,
+`GET /auth/reset/:token`.
+Customer: `GET /dashboard`, `POST /dashboard/service-request`.
+Admin: `GET /admin/overview|quotes|customers|customers/:id|jobs|alerts`,
+`PATCH /admin/quotes/:id|contracts/:id|jobs/:id`,
+`POST /admin/customers|customers/:id/reset-link|properties|contracts|jobs|alerts`,
+`DELETE /admin/alerts/:id`.
+
+`POST /admin/contracts` refuses a second `active` contract on the same property — the
+dashboard would otherwise silently render whichever had the higher id. The admin UI surfaces
+this as a disabled `<option>` reading "(already under contract)" so the constraint is visible
+before the form is filled rather than as an error toast after.
+
+Admin-created customers get an **unusable** password hash (two random UUIDs) plus a setup
+link, so no employee ever knows a password the customer did not choose.
+
+### Timestamps — read this before formatting a date
+
+SQLite's `datetime('now')` returns `2026-08-26 20:05:12`: a space instead of a `T`, no zone
+marker, UTC. `new Date()` on a bare string of that shape parses it as **local** time, so every
+date in the portal, the console and the map panel was off by the UTC offset — four hours in
+summer, five in winter, and the error moved twice a year. A visit cleared at 4:05 p.m. read as
+8:05 p.m.
+
+**Always format through `src/lib/dates.ts`.** `fmtDate(value, withTime?)` normalises a bare
+timestamp to explicit UTC before parsing and leaves zone-carrying ISO strings alone;
+`minutesSince(value)` is floored at zero so clock skew never prints "-3 min ago". Do not write
+a local `fmtDate` — there were three copies before this file existed, and one of them was
+wrong.
+
+### Shared client conventions
+
+- `src/lib/api.ts` — `api()` fetch wrapper, `ApiError`, `errorMessage()`, `useLoader()`,
+  `useSession()`.
+- `src/components/states.tsx` — `LoadingBlock`, `ErrorBlock`, `EmptyBlock` and the `LoadState`
+  wrapper. Every list in the app routes through these; an empty list gets a real explanation,
+  never a bare blank panel.
+- `src/lib/statuses.ts` — the single source for quote, job and contract status values, their
+  colours, their hints and their type guards. Server and client both read from it, so a status
+  string cannot drift between them.
+- `src/lib/head.ts` — `useDocumentHead({ title, description, path, noindex })` sets title,
+  description, canonical, robots and Open Graph tags per route.
+- Colours come from `src/lib/brand.ts` with hex-alpha suffixes (`${ICE}88`, `${NAVY}e0`)
+  rather than an `rgba()` helper.
+- **The React Compiler is enabled.** Do not add `useMemo`, `useCallback` or `React.memo` for
+  performance, and keep `Date.now()` / `Math.random()` out of render.
+
+### Numbers and reviews — do not invent business facts
+
+`src/lib/company.ts` is the only home for owner-confirmed figures: 400+ residential, 20+
+commercial, 30+ employees, and `yearsRunning()` derived from `FOUNDED_YEAR`. Before it existed,
+the homepage counters and `/api/site/stats` disagreed, and the API dressed hardcoded marketing
+numbers up as SQL results via `Math.max(realCount, 500)`. That floor is gone —
+`/site/stats` now returns the confirmed figures under `stats` and genuine `COUNT(*)` results
+under `live`, unpadded, so each can be trusted for what it is.
+
+Two things in that file are flagged as unconfirmed and should be corrected rather than
+worked around:
+
+- `FOUNDED_YEAR = 2012` is inferred from the confirmed "14+ years as of 2026". If the real
+  year differs, fix it there and every "years running" figure follows.
+- `REVIEW_COUNT` is `null`, so the Google badge renders stars without a count. Supply the real
+  total and the Google Business profile URL and it appears.
+
+Five invented five-star testimonials were removed from the seed on 2026-08-26. The `reviews`
+table stays so real ones can be added, and `/site/reviews` returns
+`average: null` on an empty table — it used to return a perfect `5`. The three testimonials on
+the homepage are the owner's real reviews, held inline in `home.tsx`.
+
+**The rule: never add a price, response time, coverage city, review count or address that the
+owner has not confirmed. Leave it out of the UI instead.**

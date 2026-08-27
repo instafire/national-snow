@@ -6,6 +6,10 @@ User-agent: *
 Allow: /
 Disallow: /login
 Disallow: /signup
+Disallow: /forgot-password
+# A reset URL carries a single-use token in the query string. Crawling one would spend it,
+# so this line matters more than the others.
+Disallow: /reset-password
 Disallow: /dashboard
 Disallow: /admin
 Disallow: /_design
