@@ -2,7 +2,7 @@ This file provides guidance when working with code in this repository. The READM
 
 # National Snow — Project Notes
 
-A snow-removal marketing site styled as a direct homage to zero.university's design language: photoreal desk-scene hero with serif + script typography, floating pill nav, scroll-driven horizontal isometric service map, painterly feature sections, a "...zero surprises" pricing moment, and a dark blueprint footer with a page-curl corner.
+A snow-removal marketing site styled as a direct homage to zero.university's design language: photoreal desk-scene hero with serif + script typography, floating pill nav, scroll-driven horizontal aerial service map, painterly feature sections, a "...zero surprises" pricing moment, and a dark blueprint footer with a page-curl corner.
 
 ## Key files
 - `src/pages/home.tsx` — the public marketing page (all sections + scroll animations via `motion/react`)
@@ -40,7 +40,7 @@ A snow-removal marketing site styled as a direct homage to zero.university's des
   mid-page, so autoplaying on load would cost bandwidth for a box many visitors never
   reach. Under `prefers-reduced-motion` it stays on its poster frame.
 - Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
-- Coverage map: pinned 640vh section; a 2200px-wide map pans horizontally with scroll; 6 service cards (plaza, homes, school, estate, hospital, municipal) are pinned to map positions and slide up in sequence.
+- Coverage map: pinned 760vh section; a 1935px-wide illustrated map pans horizontally with scroll; 6 service cards (plazas, homes, offices, schools, hospitals, estates — ordered west to east to match the pan) are pinned to map positions and slide up in sequence.
 - Features: three full-bleed `VideoFeature` panels, each with its own 10s loop:
   `StormFeature` (`/videos/storm-dispatch.mp4`, plow on a residential street, luma ~93/255),
   GPS/proof (`/videos/visit-proof.mp4`, technician photographing the visit; source is
@@ -595,17 +595,23 @@ change the alpha there, not per component:
 
 | class | alpha | text | used by |
 | --- | --- | --- | --- |
-| `.glass-dark` | 0.40 | light | coverage heading panel, coverage location cards |
-| `.glass-dark-strong` | 0.62 | light | map pin labels, city-plate hotspot labels |
+| `.glass-dark` | 0.40 | light | city-scene info panel, close button, service bar |
+| `.glass-dark-strong` | 0.62 | light | city-plate hotspot labels |
+| `.glass-dark-snow` | 0.80 | light | coverage heading panel, coverage location cards, map pin labels |
 | `.glass-light` | 0.50 | dark | hero yard chip |
 | `.glass-light-strong` | 0.68 | dark | floating nav, map city chips, city-scene nameplate / info panel, service popup, map portal sheet, quote dialog |
 
 Rules that keep this readable:
 
 - **Pick the variant from what is behind the panel, not from the palette.** Over the
-  night coverage map a light panel washes out to a mid grey and dark text collapses
-  (measured 2.18:1) — dark glass with light text there. Over the bright painted city
-  plates it is the reverse.
+  painted city plates a light panel washes out to a mid grey and dark text collapses
+  (measured 2.18:1) — dark glass with light text there.
+- **Alpha is measured against a specific backdrop, so it does not survive an art swap.**
+  `.glass-dark` at 0.40 was measured against the old night coverage map (mean 34% gray).
+  The daylight map that replaced it is mean 61% gray with a fifth of it above 82% and
+  patches of pure white, which drops white 10px text on that same panel to roughly 2:1.
+  Hence `.glass-dark-snow` at 0.80 for anything floating directly on the map artwork. If
+  the artwork changes again, re-measure rather than assuming.
 - **Small text needs `text-neutral-700`** on a light glass panel; `-500`/`-600` fall
   under 4.5:1 once the surface is translucent. Chips that sit on glass need their own
   tint (`bg-[oklch(0.17_0.03_255/0.62)]`), not `bg-white/10`.
@@ -618,15 +624,71 @@ Rules that keep this readable:
 
 ## Map rework (2026-08-12)
 
-- Coverage map uses the original `public/images/snow-map.jpg` (3168x1344 isometric
-  winter town). A previous hand-drawn `gta-map.svg` was tried and reverted — do not
-  bring it back; the illustrated raster map is the keeper.
+- Coverage map uses `public/images/snow-map.jpg`. A previous hand-drawn `gta-map.svg` was
+  tried and reverted — do not bring it back; the illustrated raster map is the keeper.
 - Real GTA labels are HTML overlay chips (`MAP_LABELS` in `src/pages/home.tsx`)
   rendered inside the panning `motion.div`, positioned in % of the image so they
-  pan with the map. Kinds: `city` (white pill + blue dot), `hwy` (navy shield),
-  `landmark` (white pill + lucide icon).
-- Location pins anchor to illustration features: 9%=west forest, 27%=mall lot,
-  45%=homes, 61%=school, 77%=hospital, 91%=winding east road.
+  pan with the map. Kinds: `city` (light pill), `landmark` (light pill + lucide icon),
+  `rail` (GO green), `lake` (blue), `yard` (tungsten, opens the yard sheet) and `note`
+  (handwritten, no pill).
+- Location pins in `LOCATIONS` anchor to painted features rather than to round numbers;
+  see "Map artwork swap" below for the constraint that sets their x values.
+
+## Map artwork swap (2026-08-26)
+
+The night-time map was replaced with a daylight one. The old file is kept at
+`media-archive/images/snow-map-night-1408x704.jpg`. Six things had to move with it, and
+they are the same six things that will need moving if the artwork is ever swapped again:
+
+1. **Dimensions and pan length.** Old 1408x704 (2.00:1), new 1935x813 (2.38:1). The image
+   renders at `h-[150vh] w-auto`, so a wider aspect means a longer pan over the same
+   scroll. The section went 640vh → 760vh to keep the pan rate close to what it was: 15%
+   off on desktop, and identical at 390x844. The arithmetic is in a comment on the
+   `<section>`.
+2. **Label coordinates.** All of `MAP_LABELS` is percentages of the image, so every
+   feature-anchored chip — airport apron, plaza strip, CN Tower, hospital helipad, plow
+   yard, shoreline — was re-measured against the new painting. Only y 17%–83% is ever on
+   screen (150vh image, 100vh sticky viewport), and the floating bottom nav eats the rest,
+   so the usable band is **y 19–74**. Two labels sat at y 79 and were swallowed by the nav.
+3. **Pin order.** `LOCATIONS` must run west → east. Each entry owns one sixth of the
+   scroll, and the visible window is only ~45% of the image wide, so a pin whose x sits
+   outside its own slice points at empty air. The previous order had two pins doing
+   exactly that.
+4. **Glass alpha.** See the glass table above — the daylight backdrop is bright enough
+   that `.glass-dark` no longer clears AA on the map, hence `.glass-dark-snow`. The map
+   pins' handwritten area labels also flipped from white-on-navy-glow to dark ink in a
+   **1px white casing** (`[text-shadow:…]`, eight offsets plus a blur). A soft halo was
+   not enough: most of the map is snow, but the Retail Plazas note lands on a dark asphalt
+   parking lot and the Offices note on a blue-glass facade. Note it must be one
+   `text-shadow` — two `drop-shadow-[…]` classes set the same property and Tailwind
+   silently drops one.
+5. **Pin timing vs. the location card.** The card is `sm:right-10 max-w-[420px]`, so it
+   owns x 980–1400 on a 1440px viewport. Pins pan in from the right, so at the start of its
+   own slice every pin was still under the card — and the card is glass, so the label
+   showed through sliced down the middle. Measured overlap at slice start: Offices 5px,
+   Schools 24px, Estates 66px, Hospitals 150px. Pins now light at `range[0] + 0.09`, which
+   buys ~166px of travel first. Clearance on the eastern pins is only 20–50px, so
+   re-measure if you widen the card or lengthen an `area` string.
+6. **Pins vs. the artwork's real features.** The painted features are not evenly spaced, so
+   the right building is sometimes outside its slice's reach. The Hospitals pin was at
+   (72, 58), which is open highway interchange — it pointed at nothing. The hospital block
+   runs x 69–74 with the campus behind it to x 82, and only its western end is reachable,
+   so the pin is anchored at (69, 47). A `York University` chip was also removed: it
+   collided with the Schools pin, which floats ~5% of image height above its own y, and it
+   duplicated that pin's own "North York · York U" handwriting.
+
+The section background also went navy → pale slate (`#b9c2cf`). It is only visible before
+the image paints, or on a viewport wider than 3.57:1 where the artwork no longer spans it;
+navy read as a broken dark band in both cases.
+
+The artwork feathers into a cream paper margin over its outermost ~20px, with no hard edge
+to crop to — the fade is deliberate and is left in place. Do not "fix" it by cropping: it
+would cut into feathered painting for under 1% of width and force a re-transform of all 30
+coordinates.
+
+Verification for this section is a Playwright pass that samples 36 scroll positions and
+asserts no pin label intersects either the location card or the fixed bottom nav. Eyeballing
+found the contrast problem but missed all three collisions.
 
 ## Per-city painted maps (2026-08-25)
 

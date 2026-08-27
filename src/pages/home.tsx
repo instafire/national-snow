@@ -674,6 +674,34 @@ type Location = {
   pin: { x: number; y: number };
 };
 
+/*
+ * Order matters, and it has to run west → east.
+ *
+ * Each entry owns one sixth of the section's scroll (see MapPin's `range`), and during that
+ * slice the map has panned to a specific place, so a pin has to sit inside its own slice's
+ * window or it is simply not on screen when it fires.
+ *
+ * Measured on a 1440x900 viewport rather than estimated, because the estimate was wrong the
+ * first time: the window shows ~44.8% of the image width, 1% of image width is 32.1 screen
+ * px, and the pan moves ~1850px of image per 1.0 of scroll progress. A pin lights at
+ * range[0] + 0.09 (see MapPin for why), by which point its slice has already panned ~166px.
+ * The workable x for each slice, in order, is about 20 / 33 / 47 / 57 / 69 / 80.
+ *
+ * Two things bite here, and both were found by measuring rather than by eye:
+ *
+ * 1. A pin enters its slice from the right, and the location card owns x 980–1400 on desktop.
+ *    So the binding constraint is not the slice centre, it is the card — see MapPin.
+ *
+ * 2. The painted features are not evenly spaced across the artwork, so "the right building"
+ *    is sometimes outside its slice's usable range. The hospital block runs x 69–74 and the
+ *    campus behind it to x 82; only its western end is reachable. Anchor to the reachable
+ *    edge of the right feature rather than the centre of the wrong one.
+ *
+ * This was previously ordered Plazas → Homes → Schools → Estates → Hospitals → Offices,
+ * which put the Estates pin at x=88 during a slice that only showed up to x≈84 — it
+ * pointed at nothing, and Offices at x=49 fired when the window had already left it
+ * behind. If you reorder these, re-measure; do not trust the arithmetic alone.
+ */
 const LOCATIONS: Location[] = [
   {
     name: "Retail Plazas",
@@ -684,7 +712,7 @@ const LOCATIONS: Location[] = [
     desc: "Full-lot clearing before doors open: scraped, salted and safe by 6 a.m.",
     chips: ["Front-End Loader", "Salt Spreader", "Sidewalk Crew"],
     icon: Building2,
-    pin: { x: 20, y: 50 },
+    pin: { x: 20, y: 52 },
   },
   {
     name: "Homes & Driveways",
@@ -695,40 +723,7 @@ const LOCATIONS: Location[] = [
     desc: "Your driveway, walkway and steps cleared before your coffee's ready.",
     chips: ["ATV Plow", "Snow Blower", "Ice Melt"],
     icon: Home,
-    pin: { x: 38, y: 54 },
-  },
-  {
-    name: "Schools & Daycares",
-    img: "/images/loc-school.webp",
-    accent: "#7b6ad4",
-    label: "Schools & Campuses",
-    area: "North York · York U",
-    desc: "Bus loops and playgrounds cleared on a 4 a.m. school-day trigger.",
-    chips: ["Dump Truck", "Brine System", "Safety Crew"],
-    icon: School,
-    pin: { x: 59, y: 50 },
-  },
-  {
-    name: "Private Estates",
-    img: "/images/loc-estate.webp",
-    accent: TUNGSTEN,
-    label: "Estates",
-    area: "Bridle Path",
-    desc: "Gated drives and motor courts with white-glove crews and heated-surface care.",
-    chips: ["Skid Steer", "Heated Mats", "Concierge Line"],
-    icon: Castle,
-    pin: { x: 88, y: 56 },
-  },
-  {
-    name: "Hospitals & Clinics",
-    img: "/images/loc-hospital.webp",
-    accent: "#d45b5b",
-    label: "Healthcare",
-    area: "Downtown · Hospital Row",
-    desc: "Zero-ice policy. Ambulance bays and ER entrances on 24/7 watch.",
-    chips: ["24/7 Crew", "Brine Truck", "Priority Route"],
-    icon: Hospital,
-    pin: { x: 72, y: 50 },
+    pin: { x: 33, y: 66 },
   },
   {
     name: "Offices & Campuses",
@@ -739,7 +734,44 @@ const LOCATIONS: Location[] = [
     desc: "Lots, docks and walkways cleared around shift changes, logged every visit.",
     chips: ["Wheel Loader", "Salt Bins", "Site Logs"],
     icon: Briefcase,
-    pin: { x: 49, y: 56 },
+    pin: { x: 47, y: 60 },
+  },
+  {
+    name: "Schools & Daycares",
+    img: "/images/loc-school.webp",
+    accent: "#7b6ad4",
+    label: "Schools & Campuses",
+    area: "North York · York U",
+    desc: "Bus loops and playgrounds cleared on a 4 a.m. school-day trigger.",
+    chips: ["Dump Truck", "Brine System", "Safety Crew"],
+    icon: School,
+    pin: { x: 57, y: 48 },
+  },
+  {
+    name: "Hospitals & Clinics",
+    img: "/images/loc-hospital.webp",
+    accent: "#d45b5b",
+    label: "Healthcare",
+    area: "Downtown · Hospital Row",
+    desc: "Zero-ice policy. Ambulance bays and ER entrances on 24/7 watch.",
+    chips: ["24/7 Crew", "Brine Truck", "Priority Route"],
+    icon: Hospital,
+    // Was (72, 58), which was open highway interchange and rail — the pin pointed at nothing.
+    // The painted hospital block (multi-storey slab with a covered drop-off canopy) runs
+    // x 69–74, y 38–48. Anchored at its western edge on purpose: the card owns x 980–1400,
+    // and at x 71+ this pin's label was still inside that even after the fade-in delay.
+    pin: { x: 69, y: 47 },
+  },
+  {
+    name: "Private Estates",
+    img: "/images/loc-estate.webp",
+    accent: TUNGSTEN,
+    label: "Estates",
+    area: "Bridle Path",
+    desc: "Gated drives and motor courts with white-glove crews and heated-surface care.",
+    chips: ["Skid Steer", "Heated Mats", "Concierge Line"],
+    icon: Castle,
+    pin: { x: 80, y: 64 },
   },
 ];
 
@@ -751,32 +783,61 @@ type MapLabel = {
   icon?: LucideIcon;
 };
 
+/*
+ * Percentages are of the map image, not the viewport, so they move with the artwork.
+ *
+ * Only y 17%–83% is ever on screen: the image renders at 150vh centred on a 100vh
+ * sticky viewport, so the top and bottom sixths are always cropped. The floating nav eats
+ * the bottom of that, so the usable band is y 19–74 — see note 1 below. Chips are centred
+ * on their coordinate, so keep x under about 95 or the chip hangs off the right edge of
+ * the image at the end of the pan.
+ *
+ * These are re-read against the daylight map (1935x813). Anything anchored to a painted
+ * feature — the airport apron, the plaza strip, the CN Tower, the hospital helipad, the
+ * plow yard — has to be re-measured if the artwork is ever swapped again; the city names
+ * are decorative and only need to stay in the pale distance band.
+ *
+ * Two collisions to keep in mind, both found by screenshotting mid-pan:
+ *
+ * 1. The floating bottom nav sits over this section, roughly the centre 400px of the last
+ *    70px of the viewport. In image terms that is below y≈75, and because labels drift
+ *    horizontally with the pan, ANY label below y≈75 near mid-x will slide under the nav
+ *    at some scroll position. "Lake Ontario" and the plows note were at y 79 and both got
+ *    swallowed; they are at 73 now. The usable band is really y 19–74, not 19–81.
+ *
+ * 2. Landmark chips and MapPin chips share this coordinate space but are anchored
+ *    differently — a pin is translated -118% so it floats ABOVE its own y, into the ~5%
+ *    of image height above it. Keep landmarks at least 8% of image height away from any
+ *    pin, or measure. There used to be a "York University" chip at (56, 43) which the
+ *    Schools pin at (57, 48) landed directly on top of; it was also redundant, since that
+ *    pin already writes "North York · York U" underneath itself. Removed rather than
+ *    moved: the illustration has no second campus to anchor it to.
+ */
 const MAP_LABELS: MapLabel[] = [
   { text: "Caledon", x: 8, y: 22, kind: "city" },
   { text: "Brampton", x: 18, y: 20, kind: "city" },
   { text: "Vaughan", x: 50, y: 20, kind: "city" },
   { text: "Woodbridge", x: 40, y: 21, kind: "city" },
-  { text: "Richmond Hill", x: 74, y: 20, kind: "city" },
-  { text: "Oakville", x: 5, y: 32, kind: "city" },
+  { text: "Richmond Hill", x: 76, y: 20, kind: "city" },
+  { text: "Oakville", x: 4, y: 33, kind: "city" },
   { text: "Mississauga", x: 16, y: 26, kind: "city" },
   { text: "Etobicoke", x: 30, y: 24, kind: "city" },
   { text: "Toronto", x: 48, y: 24, kind: "city" },
-  { text: "North York", x: 64, y: 22, kind: "city" },
+  { text: "North York", x: 69, y: 22, kind: "city" },
   { text: "Scarborough", x: 84, y: 22, kind: "city" },
   { text: "Markham", x: 92, y: 20, kind: "city" },
-  { text: "Ajax", x: 96, y: 48, kind: "city" },
-  { text: "Pearson YYZ", x: 11, y: 34, kind: "landmark", icon: Plane },
-  { text: "Square One", x: 22, y: 40, kind: "landmark", icon: ShoppingBag },
-  { text: "CN Tower · Downtown", x: 58, y: 20, kind: "landmark", icon: Building2 },
-  { text: "York University", x: 52, y: 32, kind: "landmark", icon: School },
-  { text: "Hospital Row", x: 76, y: 42, kind: "landmark", icon: Hospital },
-  { text: "Bridle Path", x: 87, y: 44, kind: "landmark", icon: Castle },
-  { text: "High Park", x: 33, y: 30, kind: "landmark", icon: Landmark },
-  { text: "Scarborough Bluffs", x: 93, y: 68, kind: "landmark", icon: Waves },
-  { text: "GO Lakeshore", x: 91, y: 38, kind: "rail", icon: TrainFront },
-  { text: "Lake Ontario", x: 62, y: 76, kind: "lake", icon: Waves },
-  { text: "Brampton Yard Home", x: 14, y: 68, kind: "yard" },
-  { text: "our plows run all night", x: 50, y: 80, kind: "note" },
+  { text: "Ajax", x: 95, y: 46, kind: "city" },
+  { text: "Pearson YYZ", x: 10, y: 30, kind: "landmark", icon: Plane },
+  { text: "Square One", x: 20, y: 42, kind: "landmark", icon: ShoppingBag },
+  { text: "CN Tower · Downtown", x: 61, y: 20, kind: "landmark", icon: Building2 },
+  { text: "Hospital Row", x: 77, y: 50, kind: "landmark", icon: Hospital },
+  { text: "Bridle Path", x: 87, y: 57, kind: "landmark", icon: Castle },
+  { text: "High Park", x: 35, y: 28, kind: "landmark", icon: Landmark },
+  { text: "Scarborough Bluffs", x: 91, y: 76, kind: "landmark", icon: Waves },
+  { text: "GO Lakeshore", x: 88, y: 39, kind: "rail", icon: TrainFront },
+  { text: "Lake Ontario", x: 64, y: 73, kind: "lake", icon: Waves },
+  { text: "Brampton Yard Home", x: 16, y: 65, kind: "yard" },
+  { text: "our plows run all night", x: 46, y: 73, kind: "note" },
 ];
 
 function MapLabelChip({ label }: { label: MapLabel }) {
@@ -841,19 +902,54 @@ function MapPin({
   progress: MotionValue<number>;
   range: [number, number];
 }) {
-  const act = useTransform(progress, [range[0] - 0.03, range[0], range[1], range[1] + 0.03], [0, 1, 1, 0]);
+  /*
+   * The pin is lit for the middle of its slice, not the whole of it, and that is load-bearing.
+   *
+   * The location card is anchored `sm:right-10 max-w-[420px]`, so on a 1440px viewport it owns
+   * x 980–1400. A pin enters its slice from the RIGHT — that is the direction the map pans —
+   * so at the start of its own slice every pin is still inside the card's footprint, and the
+   * card is glass rather than opaque, so a pin underneath it showed through as a half-legible
+   * word sliced down the middle. Measured at slice start: Offices overlapped the card by 5px,
+   * Schools 24px, Estates 66px and Hospitals 150px.
+   *
+   * Lighting at range[0] + 0.09 buys ~166px of leftward travel first, which clears all six.
+   * It also sequences nicely against the card, which is fully opaque by range[0] + 0.078.
+   * The fade-out is pushed to range[1] + 0.05 so a pin lingers until just before the next one
+   * lights, instead of leaving a long stretch of map with nothing marked on it.
+   *
+   * If you widen the card, lengthen an `area` string, or move a pin east, re-measure — the
+   * clearance is only ~20–50px on the eastern pins. Note this is a desktop concern only: on
+   * mobile the card is `inset-x-4` and spans the full width, so pins pass behind it by design.
+   */
+  const act = useTransform(
+    progress,
+    [range[0] + 0.09, range[0] + 0.11, range[1] + 0.05, range[1] + 0.075],
+    [0, 1, 1, 0]
+  );
   return (
     <div
       className="pointer-events-none absolute z-10"
       style={{ left: `${pin.x}%`, top: `${pin.y}%`, transform: "translate(-50%, -118%)" }}
     >
       <motion.div style={{ opacity: act }} className="flex flex-col items-center">
-        <span className="glass-dark-strong font-mono2 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-white shadow-lg">
+        <span className="glass-dark-snow font-mono2 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] text-white shadow-lg">
           {label}
         </span>
         {/* leading-tight, not leading-none: Caveat's descenders escaped a zero-leading box and
-            landed on the location card's headline underneath. */}
-        <span className="font-hand mt-1.5 whitespace-nowrap text-lg leading-tight text-white drop-shadow-[0_2px_6px_oklch(0.15_0.03_255/0.9)]">
+            landed on the location card's headline underneath.
+
+            Dark ink on a light casing, not the reverse. This used to be white text with a navy
+            glow, which worked over the night map but vanished over the daylight one — a fifth
+            of that artwork is brighter than 82% gray, including patches of pure white snow.
+
+            The casing is eight 1px offsets plus one soft blur, which is the cartographer's
+            trick: it wraps every stroke in white so the ink is legible over ANY part of the
+            map, not just the snow. It has to be one `text-shadow` — the map is mostly white,
+            but the Retail Plazas note lands on a dark asphalt parking lot, where dark ink with
+            only a soft glow was readable by halo alone. Note this is `[text-shadow:…]` and not
+            two `drop-shadow-[…]` classes: those set the same CSS property, so Tailwind emits
+            both and the loser is silently dropped. */}
+        <span className="font-hand mt-1.5 whitespace-nowrap text-lg leading-tight text-[oklch(0.28_0.05_252)] [text-shadow:0_1px_0_#fff,1px_0_0_#fff,0_-1px_0_#fff,-1px_0_0_#fff,1px_1px_0_#fff,-1px_1px_0_#fff,1px_-1px_0_#fff,-1px_-1px_0_#fff,0_2px_7px_#fff]">
           {area}
         </span>
       </motion.div>
@@ -890,7 +986,7 @@ function LocationCard({
   return (
     <motion.article
       style={{ y, x, scale, opacity, zIndex: index + 1 }}
-      className="glass-dark absolute inset-x-4 top-1/2 mx-auto w-full max-w-[420px] -translate-y-1/2 overflow-hidden rounded-[1.75rem] shadow-2xl shadow-neutral-900/40 sm:right-10 sm:left-auto sm:mx-0"
+      className="glass-dark-snow absolute inset-x-4 top-1/2 mx-auto w-full max-w-[420px] -translate-y-1/2 overflow-hidden rounded-[1.75rem] shadow-2xl shadow-neutral-900/40 sm:right-10 sm:left-auto sm:mx-0"
     >
       <div className="relative h-40 w-full overflow-hidden md:h-44">
         <img
@@ -963,8 +1059,21 @@ function CoverageMap() {
 
   const n = LOCATIONS.length;
 
+  /*
+   * 760vh, not 640vh. The scroll length has to keep pace with how far the map has to
+   * travel, and the daylight artwork is 2.38:1 where the old night one was 2.00:1.
+   *
+   * At 150vh tall on a 1440x900 viewport the image is now 3213px wide instead of 2700,
+   * so the pan grew from 1260px to 1773px — 41% further. Left at 640vh the map whipped
+   * past 41% faster. 760vh gives 660vh of travel, which lands the pan rate back within
+   * 15% of the old one on desktop and, as it happens, exactly on it at 390x844.
+   *
+   * The bg only shows before the image paints, or on a viewport wider than 3.57:1 where
+   * the artwork no longer spans it. Pale slate rather than the old navy so neither case
+   * reads as a broken dark band against a near-white map.
+   */
   return (
-    <section ref={ref} id="coverage" className="relative h-[640vh] bg-[#1c2838]">
+    <section ref={ref} id="coverage" className="relative h-[760vh] bg-[#b9c2cf]">
       <div className="sticky top-0 h-screen overflow-hidden">
         {/* panning map */}
         <motion.div
@@ -974,8 +1083,10 @@ function CoverageMap() {
         >
           <img
             src="/images/snow-map.jpg"
-            alt="Night-time editorial winter map of the GTA: plow yard, plazas, homes, downtown skyline, school, hospital, estate, GO train and Lake Ontario"
+            alt="Illustrated daytime winter map of the GTA seen from the air: plow yard and salt dome, retail plazas, snow-covered streets and homes, the downtown skyline and CN Tower, a hospital campus, gated estates, a GO train and the ice on Lake Ontario"
             className="h-full w-auto max-w-none"
+            decoding="async"
+            fetchPriority="low"
             onLoad={() => {
               const el = imgWrapRef.current;
               if (el) setPan(Math.max(0, el.offsetWidth - window.innerWidth));
@@ -1016,11 +1127,12 @@ function CoverageMap() {
           ))}
         </motion.div>
 
-        {/* heading chip — dark frosted glass so the map reads through it while the
-            copy stays legible over the night-time illustration */}
+        {/* heading chip — frosted glass so the map reads through it while the copy stays
+            legible. Uses the -snow variant: the daylight map is bright enough that
+            .glass-dark's 0.4 alpha drops the small mono lines to about 2:1. */}
         <motion.div
           style={{ opacity: headingOpacity }}
-          className="glass-dark absolute left-5 top-1/2 z-20 max-w-sm -translate-y-1/2 rounded-[1.6rem] p-6 shadow-2xl md:left-10"
+          className="glass-dark-snow absolute left-5 top-1/2 z-20 max-w-sm -translate-y-1/2 rounded-[1.6rem] p-6 shadow-2xl md:left-10"
         >
           <p className="font-mono2 mb-2 text-[11px] uppercase tracking-[0.22em] text-white/70">
             Coverage · Oakville to Ajax
