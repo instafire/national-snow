@@ -40,7 +40,7 @@ A snow-removal marketing site styled as a direct homage to zero.university's des
   mid-page, so autoplaying on load would cost bandwidth for a box many visitors never
   reach. Under `prefers-reduced-motion` it stays on its poster frame.
 - Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
-- Coverage map: pinned 760vh section; a 1935px-wide illustrated map pans horizontally with scroll; 6 service cards (plazas, homes, offices, schools, hospitals, estates — ordered west to east to match the pan) are pinned to map positions and slide up in sequence.
+- Coverage map: pinned 730vh section; a 2200px-wide illustrated map pans horizontally with scroll; 6 service cards (plazas, homes, offices, schools, estates, hospitals — ordered west to east to match the pan) are pinned to map positions and slide up in sequence. The section height is derived from the artwork's aspect ratio, not chosen — see "Map artwork swap" below before changing either.
 - Features: three full-bleed `VideoFeature` panels, each with its own 10s loop:
   `StormFeature` (`/videos/storm-dispatch.mp4`, plow on a residential street, luma ~93/255),
   GPS/proof (`/videos/visit-proof.mp4`, technician photographing the visit; source is
@@ -608,10 +608,12 @@ Rules that keep this readable:
   (measured 2.18:1) — dark glass with light text there.
 - **Alpha is measured against a specific backdrop, so it does not survive an art swap.**
   `.glass-dark` at 0.40 was measured against the old night coverage map (mean 34% gray).
-  The daylight map that replaced it is mean 61% gray with a fifth of it above 82% and
-  patches of pure white, which drops white 10px text on that same panel to roughly 2:1.
-  Hence `.glass-dark-snow` at 0.80 for anything floating directly on the map artwork. If
-  the artwork changes again, re-measure rather than assuming.
+  The snow map that replaced it is mean 59% gray, standard deviation 24%, with 23.9% of it
+  above 82% and patches of pure white, which drops white 10px text on that same panel to
+  roughly 2:1. Hence `.glass-dark-snow` at 0.80 for anything floating directly on the map
+  artwork. Those figures are a fresh histogram of the artwork currently in the repo, not the
+  previous one's carried forward — the map has been swapped twice now and 0.80 happened to
+  hold both times. Re-measure rather than assuming.
 - **Small text needs `text-neutral-700`** on a light glass panel; `-500`/`-600` fall
   under 4.5:1 once the surface is translucent. Chips that sit on glass need their own
   tint (`bg-[oklch(0.17_0.03_255/0.62)]`), not `bg-white/10`.
@@ -634,61 +636,117 @@ Rules that keep this readable:
 - Location pins in `LOCATIONS` anchor to painted features rather than to round numbers;
   see "Map artwork swap" below for the constraint that sets their x values.
 
-## Map artwork swap (2026-08-26)
+## Map artwork swap (2026-08-27)
 
-The night-time map was replaced with a daylight one. The old file is kept at
-`media-archive/images/snow-map-night-1408x704.jpg`. Six things had to move with it, and
-they are the same six things that will need moving if the artwork is ever swapped again:
+The coverage artwork has now been replaced twice: night → daylight → the current cool-blue
+twilight panorama. Previous files are kept at
+`media-archive/images/snow-map-night-1408x704.jpg` and
+`media-archive/images/snow-map-daylight-1935x813.jpg` — that directory is gitignored, so they
+exist on the working machine only and will not come down with a clone. Seven things move with
+the artwork, and they are the same seven that will need moving next time. **None of the numbers
+below is a matter of taste — every one was measured, and both rounds that went wrong went
+wrong by estimating instead.**
 
-1. **Dimensions and pan length.** Old 1408x704 (2.00:1), new 1935x813 (2.38:1). The image
-   renders at `h-[150vh] w-auto`, so a wider aspect means a longer pan over the same
-   scroll. The section went 640vh → 760vh to keep the pan rate close to what it was: 15%
-   off on desktop, and identical at 390x844. The arithmetic is in a comment on the
-   `<section>`.
-2. **Label coordinates.** All of `MAP_LABELS` is percentages of the image, so every
-   feature-anchored chip — airport apron, plaza strip, CN Tower, hospital helipad, plow
-   yard, shoreline — was re-measured against the new painting. Only y 17%–83% is ever on
-   screen (150vh image, 100vh sticky viewport), and the floating bottom nav eats the rest,
-   so the usable band is **y 19–74**. Two labels sat at y 79 and were swallowed by the nav.
-3. **Pin order.** `LOCATIONS` must run west → east. Each entry owns one sixth of the
-   scroll, and the visible window is only ~45% of the image wide, so a pin whose x sits
-   outside its own slice points at empty air. The previous order had two pins doing
-   exactly that.
-4. **Glass alpha.** See the glass table above — the daylight backdrop is bright enough
-   that `.glass-dark` no longer clears AA on the map, hence `.glass-dark-snow`. The map
-   pins' handwritten area labels also flipped from white-on-navy-glow to dark ink in a
-   **1px white casing** (`[text-shadow:…]`, eight offsets plus a blur). A soft halo was
-   not enough: most of the map is snow, but the Retail Plazas note lands on a dark asphalt
-   parking lot and the Offices note on a blue-glass facade. Note it must be one
-   `text-shadow` — two `drop-shadow-[…]` classes set the same property and Tailwind
-   silently drops one.
-5. **Pin timing vs. the location card.** The card is `sm:right-10 max-w-[420px]`, so it
-   owns x 980–1400 on a 1440px viewport. Pins pan in from the right, so at the start of its
-   own slice every pin was still under the card — and the card is glass, so the label
-   showed through sliced down the middle. Measured overlap at slice start: Offices 5px,
-   Schools 24px, Estates 66px, Hospitals 150px. Pins now light at `range[0] + 0.09`, which
-   buys ~166px of travel first. Clearance on the eastern pins is only 20–50px, so
-   re-measure if you widen the card or lengthen an `area` string.
-6. **Pins vs. the artwork's real features.** The painted features are not evenly spaced, so
-   the right building is sometimes outside its slice's reach. The Hospitals pin was at
-   (72, 58), which is open highway interchange — it pointed at nothing. The hospital block
-   runs x 69–74 with the campus behind it to x 82, and only its western end is reachable,
-   so the pin is anchored at (69, 47). A `York University` chip was also removed: it
-   collided with the Schools pin, which floats ~5% of image height above its own y, and it
-   duplicated that pin's own "North York · York U" handwriting.
+1. **Dimensions and pan length.** 1408x704 (2.00:1) → 1935x813 (2.38:1) → **2200x945
+   (2.328:1)**, produced with
+   `convert "$SRC" -resize 2200x -strip -interlace Plane -sampling-factor 4:4:4 -quality 82`.
+   The image renders at `h-[150vh] w-auto`, so the aspect ratio alone sets the pan length,
+   which means **the section height is derived, not chosen**: hold the previous rate of
+   2.333px of pan per vh and 760 × 1703/1773 gives **730vh**. Measured at 1440x900 the map
+   renders 3143px wide for a 1703px pan; at 390x844, 2947px for a 2557px pan. The arithmetic
+   is in a comment on the `<section>`.
+2. **The coordinate system everything else is written in.** `MAP_LABELS` and `LOCATIONS` are
+   percentages of the *image*, so all 30 coordinates move when the painting does. The panning
+   wrapper is `h-[150vh] top-1/2 -translate-y-1/2` inside a 100vh sticky viewport, so **only
+   image y 16.67–83.33 is ever visible**, and a label at image y% lands at
+   `screenY = (y% − 16.667) / 66.667 × vh`. Useful scale factors: on desktop 1% of image width
+   is 31.4 screen px and 1% of height is 13.5px; on mobile 1% of height is 12.66px. Re-read
+   every coordinate off a magnified 1%-grid crop of the new art — the painted features do not
+   land where the old ones did.
+3. **The location card sweeps image y 33.9–71.9, which is wider than where it rests.** This is
+   the constraint that broke two rounds of label placement. At rest the card is
+   `top-1/2 -translate-y-1/2` and its box measures screen y 257–710 of 900 on desktop and
+   240–664 of 844 on mobile — image y 35.6–69.3 either way. But it also *translates while it
+   fades*, and it counts as on screen from opacity 0.05, so the band it can occupy is wider
+   than the band it sits in; adding the excursions at that threshold gives 33.9 and 71.9.
+   Chips are ~26px tall, i.e. ±1% of image height.
 
-The section background also went navy → pale slate (`#b9c2cf`). It is only visible before
-the image paints, or on a viewport wider than 3.57:1 where the artwork no longer spans it;
-navy read as a broken dark band in both cases.
+   **The card's entry rise was cut from 180px to 56px, and that is what makes a legal band
+   below it exist at all.** At 180px the card was still 112px below its resting place at the
+   moment it became visible, so its box swept image y 69→78 — the entire strip between the
+   resting card and the nav, and past the nav at that. Every chip anchored down there was
+   crossed by an almost invisible card, and because every `MAP_LABELS` chip is a `<button>`,
+   that card silently ate the click as well. It looked cosmetic and was functional.
+
+   A chip has **no fade timing**, so unlike a pin it cannot be retimed or nudged sideways out
+   of a collision — it drifts horizontally with the pan and eventually passes through every
+   fixed screen x. Vertical separation is the only fix. On desktop alone a chip west of image
+   x 31 escapes regardless (the card starts at screen x 981, and image x 31 sits at screen 974
+   at rest and only travels left) — but do not lean on that: "Brampton Yard Home" at x 9
+   passed desktop and failed mobile, where the card is `inset-x-4` and spans the full width.
+4. **The nav is the floor, so there are exactly two usable bands.** The floating bottom nav's
+   top edge is image y 77.3, and a chip is ±1% tall, so y 74 is the lowest legal row. With
+   item 3 that leaves **y 19–32 above the card and y 73–74 below it** — and chips are 4–8% of
+   image width, so two sharing a row need ~7% of x between them. Four labels have been dropped
+   across the two swaps for having nowhere legal to go ("Pearson YYZ", "Square One", "Hospital
+   Row", "Scarborough Bluffs"); the five that were moved carry their reason inline next to the
+   coordinate.
+5. **Pin anchoring, slice windows, and the west → east order.** `LOCATIONS` must run west →
+   east: each entry owns one sixth of the scroll and the visible window is only ~45% of the
+   image wide, so a pin whose x sits outside its own slice points at empty air. The
+   permissible x window per slice on this artwork is 13–32, 22–42, 32–51, 41–60, 51–70 and
+   56–79. Pins are `translate(-50%, -118%)`, so they float into the ~5% of image height above
+   their own y — keep landmark chips 8% clear of one. **The order changed with this painting:**
+   Hospitals moved from 5th to 6th, swapping with Private Estates, because here the hospital
+   with the helipad is at x 76 while the mansion run is at x 64. Current anchors, in order:
+   Retail Plazas (25,42), Homes & Driveways (35,49), Offices & Campuses (43,34), Schools &
+   Daycares (57,61), Private Estates (64,53), Hospitals & Clinics (76,48) — each with a
+   comment naming the painted feature it points at, so the next swap can hunt for the same
+   building instead of reusing the same number.
+6. **Pin fade timing vs. the card.** The card is `sm:right-10 max-w-[420px]`, so it owns
+   x 980–1400 on a 1440px viewport. Pins pan in from the right, so at the start of its own
+   slice every pin was still under the card — and the card is glass, so the label showed
+   through sliced down the middle. Measured overlap at slice start on the previous artwork:
+   Offices 5px, Schools 24px, Estates 66px, Hospitals 150px. Pins light at `range[0] + 0.09`,
+   which buys ~166px of travel first. This is the one lever chips do not have, and it is why
+   pins may pass behind the card on mobile by design while chips never may.
+7. **Glass alpha and ink, both backdrop-specific.** See the glass table above: re-measured
+   against this artwork (mean 59% gray, sd 24%, 23.9% above 82%), 0.80 still clears AA, so
+   `.glass-dark-snow` is unchanged — but that was checked, not assumed. The handwritten labels
+   are dark ink in a **white casing** (`[text-shadow:…]`, eight 1px offsets plus a soft blur),
+   and it must be one `text-shadow`: two `drop-shadow-[…]` classes set the same property and
+   Tailwind silently drops one. The handwritten note needed this too and did not have it — it
+   was still carrying a single 1px cream drop-shadow tuned for a backdrop that no longer
+   exists, and at image x 40 / y 74 it now sits on plowed asphalt, where the halo was the only
+   visible part and the note read as an empty outline. **No geometry test can catch that**; see
+   the verification note below.
+
+The section background went navy → pale slate (`#b9c2cf`) → `#a3abb8`, tracking the cooler,
+darker sky of each successive painting. It is only visible before the image paints, or on a
+viewport wider than the artwork's aspect ratio where the painting no longer spans it; a
+background that does not match the art reads as a broken band in both cases.
 
 The artwork feathers into a cream paper margin over its outermost ~20px, with no hard edge
 to crop to — the fade is deliberate and is left in place. Do not "fix" it by cropping: it
 would cut into feathered painting for under 1% of width and force a re-transform of all 30
 coordinates.
 
-Verification for this section is a Playwright pass that samples 36 scroll positions and
-asserts no pin label intersects either the location card or the fixed bottom nav. Eyeballing
-found the contrast problem but missed all three collisions.
+**Verification.** The harness is a Playwright pass over 46 desktop and 23 mobile scroll
+positions that multiplies effective opacity up the whole ancestor chain, unions only leaf
+spans that actually carry text, classifies each label as pin or chip from its inline transform
+(`-118%` means pin), and then asserts three things: no chip touches the card or the nav, no
+label touches another label, and — the useful one — it prints the tightest chip-to-card
+vertical clearance, so a pass can still be read as fragile. That last readout is what caught
+"GO Lakeshore" passing with 10px of daylight; it moved to (86,31) for 38px desktop / 35px
+mobile. Current tightest margins are 38px, 45px and 53px on desktop and 27px on mobile.
+
+Two things this section has now taught twice, so they are worth stating plainly. **Assertions
+and vision catch different bug classes and both are needed** — the sweep found every geometry
+collision and none of the contrast problems, while the screenshots found the illegible note
+and would never have found a 5px overlap. And **do not diagnose a rendering bug from a
+screenshot taken at a fade-ramp boundary**: a pin's ramp completes at `range[0] + 0.11`, and
+because `progress` is a spring still catching up after a scroll jump, sampling exactly there
+photographs a fully working pin as a 17% ghost. Shoot at `+0.15` with a 2.2s settle.
 
 ## Per-city painted maps (2026-08-25)
 

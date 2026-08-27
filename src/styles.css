@@ -231,10 +231,12 @@ html {
  *
  * .glass-dark-snow is the same family retuned for the coverage map. That map used to
  * be a night scene (mean 34% gray) and .glass-dark's 0.4 alpha was measured against
- * it. The map is now a daylight scene: mean 61% gray, and a fifth of it above 82%,
- * with patches of pure white. White 10px text on .glass-dark over those patches
- * measures about 2:1. At 0.8 alpha it comes back to roughly 6:1, which clears AA.
- * Use this for any panel that floats directly on the map artwork.
+ * it. The map is now a bright snow scene: mean 59% gray, standard deviation 24%, and
+ * 23.9% of it above 82% with patches of pure white. White 10px text on .glass-dark
+ * over those patches measures about 2:1. At 0.8 alpha it comes back to roughly 6:1,
+ * which clears AA. Use this for any panel that floats directly on the map artwork.
+ *
+ * These alphas do not survive an artwork swap — re-measure the histogram, don't assume.
  */
 .glass-dark,
 .glass-dark-strong,
