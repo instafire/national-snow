@@ -41,14 +41,16 @@ A snow-removal marketing site styled as a direct homage to zero.university's des
   reach. Under `prefers-reduced-motion` it stays on its poster frame.
 - Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
 - Coverage map: pinned 480vh section; a 2200px-wide illustrated map pans horizontally with scroll; 6 service cards (plazas, homes, offices, schools, estates, hospitals — ordered west to east to match the pan) are pinned to map positions and slide up in sequence. Neither the 480vh nor the wrapper's 122vh is a matter of taste — both are derived from the artwork's aspect ratio and the framing, and every label coordinate is solved against them. Read "Map framing and artwork swaps" below before changing either.
-- Features: three full-bleed `VideoFeature` panels, each with its own 10s loop:
+- Features (`#why-us`): three full-bleed `VideoFeature` panels, each with its own 10s loop:
   `StormFeature` (`/videos/storm-dispatch.mp4`, plow on a residential street, luma ~93/255),
   GPS/proof (`/videos/visit-proof.mp4`, technician photographing the visit; source is
   letterboxed 1920×864 so the build crops the bars), and pets/plants
   (`/videos/pet-driveway.mp4`, retriever on a just-cleared walk). Each carries a diagonal
   scrim so the light copy stays above AA; the floating cards stay opaque because their
   dense 10–11px rows cannot hold contrast over moving footage. `InViewVideo` plays them
-  only while on screen.
+  only while on screen. The section opens straight onto the first panel — it used to be
+  introduced by a "Why choose National Snow Removal?" kicker over five white pills, removed
+  2026-08-28; see "Why-us pills moved into the reviews grid" below.
 - `InViewVideo` is the shared player (stats band + the three feature panels): muted,
   looping, `preload="metadata"`, started by an `IntersectionObserver` at 25% visibility and
   paused when it leaves, and never started under `prefers-reduced-motion`.
@@ -787,6 +789,38 @@ And **do not diagnose a rendering bug from a screenshot taken at a fade-ramp bou
 ramp completes at `range[0] + 0.11`, and because `progress` is a spring still catching up after a
 scroll jump, sampling exactly there photographs a fully working pin as a 17% ghost. Shoot at
 `+0.15` with a 2.2s settle.
+
+## Why-us pills moved into the reviews grid (2026-08-28)
+
+The `Features` section used to open with a "Why choose National Snow Removal?" script kicker over
+five white outlined pills. It looked wrong for a structural reason, not a styling one: it was an
+unbounded band of `PAPER` wedged between the navy stats band and the storm video, holding a short
+kicker and five chips that wrapped 3+2, with no container, no image and no heading weight to
+justify the vertical space it took. Nothing about it was fixable by restyling the pills.
+
+The five points now live in `WHY_POINTS` and render as one card at the bottom of the reviews
+column, and the pill row is gone entirely. `#why-us` stays on the `Features` section, which now
+opens directly on the storm panel — those three panels are the real answer to "why us", so the menu
+anchor still lands somewhere that earns it. The section keeps `background: PAPER` as a paint
+fallback only; the panels are full-bleed and butt against each other.
+
+The new card **inverts the review cards rather than matching them** — `INK` fill against their
+near-white, a mono kicker where a review has an avatar and a name, and no quotation marks — because
+it shares a column with two testimonials and must not be read as a third.
+
+**It does not level the two columns off, and that was checked rather than assumed.** Measured at
+1440x900 the right column was ~110px shorter than the featured navy quote before; the card adds
+~244px, so it now runs ~134px past it. Five points in one column cannot be compressed to 110px,
+and both alternatives are worse: dropping `items-start` so the featured quote stretches to match
+reopens the gap between its blockquote and its caption that `items-start` was added to close, and
+laying the five out in a full-width row underneath rebuilds the pill strip this change removed.
+The stagger is the point — a dark block bottom-right against the dark quote top-left is what
+balances the grid.
+
+Two wording edits came with the move, both to cut repetition rather than change a claim:
+"…services" → "…service", and "Dedicated crews throughout winter" → "…all season", since that and
+"24/7 standby throughout winter" ended in the same three words. All five are service promises and
+so are the owner's to edit; see the note on `CERTIFICATIONS` for the same rule.
 
 ## Logo and credential marks (2026-08-28)
 

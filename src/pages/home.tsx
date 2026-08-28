@@ -1592,43 +1592,21 @@ function ContractCard() {
   );
 }
 
-const WHY_CHIPS = [
-  "Priority residential & commercial services",
-  "24/7 standby throughout winter",
-  "Fully trained staff",
-  "Easy payment plans",
-  "Dedicated crews throughout winter",
-];
-
+/*
+ * `id="why-us"` stays on this section even though the "Why choose National Snow Removal?" kicker
+ * and its five white pills were removed on 2026-08-28. The pills were a stranded band: a script
+ * kicker plus five outlined chips wrapping 3+2 in the middle of an otherwise empty stretch of
+ * PAPER, pinned between the navy stats band above and the storm video below, with nothing to
+ * anchor them and a ragged second row. The five points now sit in the reviews grid, where they
+ * fill real dead space and read next to the social proof they support — see WHY_POINTS.
+ *
+ * The three video panels below are the actual answer to "why us", so the menu anchor still lands
+ * somewhere that earns it. The section keeps `background: PAPER` as a paint fallback only; the
+ * panels are full-bleed and butt against each other, so none of it shows.
+ */
 function Features() {
   return (
     <section id="why-us" className="relative overflow-hidden" style={{ background: PAPER }}>
-      <div className="mx-auto max-w-6xl px-6 pt-24 md:pt-32">
-        <SectionKicker opacity={0.6} className="text-neutral-500">
-          Why choose National Snow Removal?
-        </SectionKicker>
-        {/* Capped so five chips wrap 3 + 2 instead of stranding the fifth alone on its own row. */}
-        <div className="mt-6 flex max-w-4xl flex-wrap gap-3">
-          {WHY_CHIPS.map((chip, i) => (
-            <motion.span
-              key={chip}
-              initial={{ opacity: 0, scale: 0.85, y: 12 }}
-              whileInView={{ opacity: 1, scale: 1, y: 0 }}
-              viewport={{ once: true, margin: "-60px" }}
-              transition={{ delay: i * 0.06, type: "spring", stiffness: 120, damping: 14 }}
-              className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-4 py-2.5 shadow-sm"
-            >
-              <span
-                className="flex size-5 items-center justify-center rounded-full text-white"
-                style={{ background: ICE }}
-              >
-                <Check className="size-3" strokeWidth={3} />
-              </span>
-              <span className="font-ui text-sm font-medium text-neutral-700">{chip}</span>
-            </motion.span>
-          ))}
-        </div>
-      </div>
       <StormFeature />
 
       <VideoFeature
@@ -1865,6 +1843,35 @@ const REVIEWS: { name: string; when: string; text: string; initials: string }[] 
   },
 ];
 
+/*
+ * These five used to be the "Why choose National Snow Removal?" pill row at the top of the
+ * Features section: a script kicker plus five outlined white chips wrapping 3+2, floating in an
+ * otherwise empty band of PAPER between the navy stats band and the storm video, with nothing
+ * containing them. They read better in the reviews grid — a promise of "24/7 standby" is worth
+ * more sitting beside a customer saying the crew turned up than it is floating on its own three
+ * sections earlier.
+ *
+ * On height: the right column ended ~110px short of the featured navy quote before, and this card
+ * adds ~244px, so it now runs ~134px PAST it at 1440 rather than levelling the two off. Five
+ * points in one column cannot be made to fit 110px, and the alternatives are worse — stretching
+ * the featured quote to match reopens the hole between its blockquote and its caption that
+ * `items-start` was added to close, and laying the points out in a full-width row underneath
+ * rebuilds the pill strip this change removed. The stagger is deliberate: it puts a dark block
+ * bottom-right against the dark quote top-left, which is what actually balances the grid.
+ *
+ * Two small wording edits, both to remove repetition rather than to change a claim: "…services"
+ * -> "…service", and "Dedicated crews throughout winter" -> "…all season", because it and
+ * "24/7 standby throughout winter" both ended in the same three words and the echo read as
+ * padding. The substance of all five is a service promise and therefore the owner's to edit.
+ */
+const WHY_POINTS = [
+  "Priority residential & commercial service",
+  "24/7 standby throughout winter",
+  "Fully trained staff",
+  "Easy payment plans",
+  "Dedicated crews all season",
+];
+
 function GoogleBadge() {
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-neutral-200 bg-white px-4 py-2 shadow-sm">
@@ -2006,6 +2013,43 @@ function Testimonials() {
                 </blockquote>
               </motion.figure>
             ))}
+
+            {/*
+              Deliberately NOT styled like the two review cards above it. It sits in the same
+              column and must not be mistaken for a fourth testimonial, so it inverts: INK fill
+              instead of near-white, a mono kicker where a review has an avatar and a name, and no
+              quotation marks anywhere.
+            */}
+            <motion.div
+              initial={{ opacity: 0, y: 28 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-60px" }}
+              transition={{ delay: 0.24 }}
+              className="rounded-[1.6rem] p-7"
+              style={{ background: INK }}
+            >
+              <h3 className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-[oklch(0.78_0.04_236/0.72)]">
+                Why they stay
+              </h3>
+              <ul className="mt-4 flex flex-col gap-2.5">
+                {WHY_POINTS.map((point) => (
+                  <li key={point} className="flex items-start gap-2.5">
+                    {/* mt-px and shrink-0: the tick is optically centred on the first line of a
+                        wrapping label, and a flex child with an SVG in it will otherwise be
+                        squeezed narrower than the icon when the text needs two lines. */}
+                    <span
+                      className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full"
+                      style={{ background: ICE }}
+                    >
+                      <Check className="size-2.5 text-white" strokeWidth={3.5} />
+                    </span>
+                    <span className="font-ui text-[13.5px] leading-snug text-[oklch(0.9_0.02_236/0.88)]">
+                      {point}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
           </div>
         </div>
       </div>
