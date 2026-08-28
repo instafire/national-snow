@@ -25,9 +25,9 @@
  * renaming it here. Anything not listed falls through as its own name.
  *
  * The last five are not currently on the map — they were dropped when the artwork was swapped
- * because they had nowhere legal to sit (see the README's "Map artwork swap"). Their copy is
- * still in `PLACE_COPY`, so the entries are kept as a matched pair rather than half-deleted;
- * putting a label back only needs the coordinate.
+ * because they had nowhere legal to sit (see the README's "Map framing and artwork swaps").
+ * Their copy is still in `PLACE_COPY`, so the entries are kept as a matched pair rather than
+ * half-deleted; putting a label back only needs the coordinate.
  */
 export const PLACE_CITY: Record<string, string> = {
   "CN Tower · Downtown": "Toronto",

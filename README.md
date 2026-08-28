@@ -40,7 +40,7 @@ A snow-removal marketing site styled as a direct homage to zero.university's des
   mid-page, so autoplaying on load would cost bandwidth for a box many visitors never
   reach. Under `prefers-reduced-motion` it stays on its poster frame.
 - Services: `WordReveal` (per-word opacity) heading over a paper-grid section.
-- Coverage map: pinned 730vh section; a 2200px-wide illustrated map pans horizontally with scroll; 6 service cards (plazas, homes, offices, schools, estates, hospitals — ordered west to east to match the pan) are pinned to map positions and slide up in sequence. The section height is derived from the artwork's aspect ratio, not chosen — see "Map artwork swap" below before changing either.
+- Coverage map: pinned 480vh section; a 2200px-wide illustrated map pans horizontally with scroll; 6 service cards (plazas, homes, offices, schools, estates, hospitals — ordered west to east to match the pan) are pinned to map positions and slide up in sequence. Neither the 480vh nor the wrapper's 122vh is a matter of taste — both are derived from the artwork's aspect ratio and the framing, and every label coordinate is solved against them. Read "Map framing and artwork swaps" below before changing either.
 - Features: three full-bleed `VideoFeature` panels, each with its own 10s loop:
   `StormFeature` (`/videos/storm-dispatch.mp4`, plow on a residential street, luma ~93/255),
   GPS/proof (`/videos/visit-proof.mp4`, technician photographing the visit; source is
@@ -83,11 +83,13 @@ This is a **Zo Site** - a web application running on a user's Zo computer that c
 │   ├── robots.txt         # Disallows the portal, admin, /_design and /api/
 │   ├── sitemap.xml        # The public page only
 │   ├── images/            # Stills, posters, og-cover.jpg; city plates in images/cities/
+│   │                      #   and the logo + credential marks in images/brand/
 │   └── videos/            # The six site clips (see "Scroll architecture")
 ├── backend-lib/
 │   └── zo-api.ts          # Helper for calling Zo API
-├── tools/                 # PowerShell asset pipeline (build-site-videos, audit-media, …)
-├── media-archive/         # Superseded assets, deliberately outside public/
+├── tools/                 # Asset pipelines: PowerShell for video/city plates, Python for the
+│                          #   brand marks (extract-brand-marks, analyze-brand-source)
+├── media-archive/         # Superseded assets and raw brand sources, deliberately outside public/
 └── src/
     ├── main.tsx           # React entry point
     ├── App.tsx            # Router setup (9 routes — see "The application half")
@@ -634,75 +636,106 @@ Rules that keep this readable:
   `rail` (GO green), `lake` (blue), `yard` (tungsten, opens the yard sheet) and `note`
   (handwritten, no pill).
 - Location pins in `LOCATIONS` anchor to painted features rather than to round numbers;
-  see "Map artwork swap" below for the constraint that sets their x values.
+  see "Map framing and artwork swaps" below for the constraint that sets their x values.
 
-## Map artwork swap (2026-08-27)
+## Map framing and artwork swaps (2026-08-28)
 
-The coverage artwork has now been replaced twice: night → daylight → the current cool-blue
-twilight panorama. Previous files are kept at
+The coverage artwork has been replaced twice (night → daylight → the current cool-blue twilight
+panorama) and **re-framed once, on 2026-08-28**. Previous files are kept at
 `media-archive/images/snow-map-night-1408x704.jpg` and
 `media-archive/images/snow-map-daylight-1935x813.jpg` — that directory is gitignored, so they
 exist on the working machine only and will not come down with a clone. Seven things move with
 the artwork, and they are the same seven that will need moving next time. **None of the numbers
-below is a matter of taste — every one was measured, and both rounds that went wrong went
+below is a matter of taste — every one was measured, and all three rounds that went wrong went
 wrong by estimating instead.**
+
+**The re-framing, because it explains why the label coordinates look nothing like the artwork.**
+The panning wrapper used to be `h-[150vh] top-1/2 -translate-y-1/2`, i.e. 150vh tall centred on a
+100vh viewport, which threw away a third of the painting: only image y 16.67–83.33 could ever be
+seen. The CN Tower's antenna tip is at image y 0.7%, its sky pod at 2.8% and its main observation
+pod at 5.7–7.2%, so the whole recognisable top of the tower — plus the horizon, the distant ridge
+and the tops of every condo tower — sat inside the cropped band. The chip labelled "CN Tower ·
+Downtown" pointed at a bare stretch of shaft. It is now `h-[122vh] top-[-1.5vh]`:
+
+    top crop    = 1.5/122  =  1.23%   visible from image y 1.23%
+    bottom crop = 20.5/122 = 16.80%   visible to   image y 83.20%
+
+The bottom crop is deliberately within a tenth of a percent of the old 16.67%. **Bias the window
+upward rather than just making it taller** — the bottom third of this painting holds the depot,
+the salt dome, the plow line, the estates and the pack ice, while the top third held sky, so
+trading sky for sky costs nothing and a symmetric 122vh window would have cut into all of it.
 
 1. **Dimensions and pan length.** 1408x704 (2.00:1) → 1935x813 (2.38:1) → **2200x945
    (2.328:1)**, produced with
    `convert "$SRC" -resize 2200x -strip -interlace Plane -sampling-factor 4:4:4 -quality 82`.
-   The image renders at `h-[150vh] w-auto`, so the aspect ratio alone sets the pan length,
-   which means **the section height is derived, not chosen**: hold the previous rate of
-   2.333px of pan per vh and 760 × 1703/1773 gives **730vh**. Measured at 1440x900 the map
-   renders 3143px wide for a 1703px pan; at 390x844, 2947px for a 2557px pan. The arithmetic
-   is in a comment on the `<section>`.
+   The image renders at `h-[122vh] w-auto`, so the aspect ratio and that height together set the
+   pan length, which means **the section height is derived, not chosen**: hold the established
+   rate of 2.333px of pan per vh and 1116/2.333 gives **480vh**. Measured at 1440x900 the map
+   renders 2556px wide for a 1116px pan; at 390x844, 2397px for a 2007px pan. Left at the old
+   730vh the map would crawl at 1.53px per vh — half speed, for 250vh, on the section a visitor
+   meets first. The arithmetic is in a comment on the `<section>`.
 2. **The coordinate system everything else is written in.** `MAP_LABELS` and `LOCATIONS` are
-   percentages of the *image*, so all 30 coordinates move when the painting does. The panning
-   wrapper is `h-[150vh] top-1/2 -translate-y-1/2` inside a 100vh sticky viewport, so **only
-   image y 16.67–83.33 is ever visible**, and a label at image y% lands at
-   `screenY = (y% − 16.667) / 66.667 × vh`. Useful scale factors: on desktop 1% of image width
-   is 31.4 screen px and 1% of height is 13.5px; on mobile 1% of height is 12.66px. Re-read
-   every coordinate off a magnified 1%-grid crop of the new art — the painted features do not
-   land where the old ones did.
-3. **The location card sweeps image y 33.9–71.9, which is wider than where it rests.** This is
-   the constraint that broke two rounds of label placement. At rest the card is
-   `top-1/2 -translate-y-1/2` and its box measures screen y 257–710 of 900 on desktop and
-   240–664 of 844 on mobile — image y 35.6–69.3 either way. But it also *translates while it
-   fades*, and it counts as on screen from opacity 0.05, so the band it can occupy is wider
-   than the band it sits in; adding the excursions at that threshold gives 33.9 and 71.9.
-   Chips are ~26px tall, i.e. ±1% of image height.
+   percentages of the *image*, so all 30 coordinates move when the painting does — or when the
+   framing does. A label at image y% now lands at `screenY(vh) = y% × 1.22 − 1.5`; it used to be
+   `y% × 1.5 − 25`. Useful scale factors: on desktop 1% of image width is 25.6 screen px and 1%
+   of height is 11.0px; on mobile 1% of height is 10.3px. Re-read every coordinate off a
+   magnified 1%-grid crop of the new art — the painted features do not land where the old ones
+   did.
+
+   **When only the framing changes, solve for screen position, not image position.** Every chip
+   was moved with `newY = (1.5 × oldY − 23.5) / 1.22`, the transform that holds a chip at the
+   exact screen y it already had. That carried every previously-measured clearance across
+   untouched, and the sweep confirmed it in one run. Pin y values were deliberately *not*
+   transformed: a pin is attached to a painted building, and the buildings did not move.
+3. **The location card sweeps screen y 233–746 of 900, which is wider than where it rests.** This
+   is the constraint that broke two rounds of label placement, and it is stated in screen space on
+   purpose — the card is positioned against the sticky viewport, not the image, so this is the one
+   number the framing does not change. At rest its box is screen y 257–710 on desktop and 240–664
+   of 844 on mobile. But it also *translates while it fades*, and it counts as on screen from
+   opacity 0.05, so the band it can occupy is wider than the band it sits in. In the current
+   framing that screen band is image y 22.4–68.7; under the old one it was 33.9–71.9. Chips are
+   ~26px tall, i.e. ±1.2% of image height.
 
    **The card's entry rise was cut from 180px to 56px, and that is what makes a legal band
    below it exist at all.** At 180px the card was still 112px below its resting place at the
-   moment it became visible, so its box swept image y 69→78 — the entire strip between the
-   resting card and the nav, and past the nav at that. Every chip anchored down there was
-   crossed by an almost invisible card, and because every `MAP_LABELS` chip is a `<button>`,
-   that card silently ate the click as well. It looked cosmetic and was functional.
+   moment it became visible, so its box swept the entire strip between the resting card and the
+   nav, and past the nav at that. Every chip anchored down there was crossed by an almost
+   invisible card, and because every `MAP_LABELS` chip is a `<button>`, that card silently ate
+   the click as well. It looked cosmetic and was functional.
 
    A chip has **no fade timing**, so unlike a pin it cannot be retimed or nudged sideways out
    of a collision — it drifts horizontally with the pan and eventually passes through every
-   fixed screen x. Vertical separation is the only fix. On desktop alone a chip west of image
-   x 31 escapes regardless (the card starts at screen x 981, and image x 31 sits at screen 974
-   at rest and only travels left) — but do not lean on that: "Brampton Yard Home" at x 9
-   passed desktop and failed mobile, where the card is `inset-x-4` and spans the full width.
-4. **The nav is the floor, so there are exactly two usable bands.** The floating bottom nav's
-   top edge is image y 77.3, and a chip is ±1% tall, so y 74 is the lowest legal row. With
-   item 3 that leaves **y 19–32 above the card and y 73–74 below it** — and chips are 4–8% of
-   image width, so two sharing a row need ~7% of x between them. Four labels have been dropped
-   across the two swaps for having nowhere legal to go ("Pearson YYZ", "Square One", "Hospital
-   Row", "Scarborough Bluffs"); the five that were moved carry their reason inline next to the
+   fixed screen x. Vertical separation is the only fix. Do not lean on "the card is only on the
+   right half": "Brampton Yard Home" at image x 9 passed desktop and failed mobile, where the
+   card is `inset-x-4` and spans the full width.
+4. **The nav is the floor, so there are exactly two usable bands.** The floating bottom nav's top
+   edge is screen y 824 of 900, and a chip is ±13px, so with item 3 the legal bands are
+   **image y below 22.4 above the card and 68.7–72.5 below it** — and chips are 4–8% of image
+   width, so two sharing a row need ~7% of x between them. Four labels have been dropped across
+   the two swaps for having nowhere legal to go ("Pearson YYZ", "Square One", "Hospital Row",
+   "Scarborough Bluffs"); the ones that were moved carry their reason inline next to the
    coordinate.
+
+   **The re-framing shrank the *ground* available above the card, which is the cost of the zoom
+   out.** Ground begins at image y ~16, so the above-card band used to be 233px of solid ground
+   and is now 162px of sky and ridge plus 71px of ground. Three landmark chips consequently
+   annotate from above rather than sitting on their feature: High Park floats above the rink oval
+   (y 35–43), and GO Lakeshore above the viaduct (y 27–41), because neither feature has a legal
+   row any more. Accept that, or move the card — do not put a chip in the swept band.
 5. **Pin anchoring, slice windows, and the west → east order.** `LOCATIONS` must run west →
-   east: each entry owns one sixth of the scroll and the visible window is only ~45% of the
-   image wide, so a pin whose x sits outside its own slice points at empty air. The
-   permissible x window per slice on this artwork is 13–32, 22–42, 32–51, 41–60, 51–70 and
-   56–79. Pins are `translate(-50%, -118%)`, so they float into the ~5% of image height above
-   their own y — keep landmark chips 8% clear of one. **The order changed with this painting:**
-   Hospitals moved from 5th to 6th, swapping with Private Estates, because here the hospital
-   with the helipad is at x 76 while the mansion run is at x 64. Current anchors, in order:
-   Retail Plazas (25,42), Homes & Driveways (35,49), Offices & Campuses (43,34), Schools &
-   Daycares (57,61), Private Estates (64,53), Hospitals & Clinics (76,48) — each with a
-   comment naming the painted feature it points at, so the next swap can hunt for the same
-   building instead of reusing the same number.
+   east: each entry owns one sixth of the scroll and the visible window is only ~56% of the
+   image wide, so a pin whose x sits outside its own slice points at empty air. Computed from
+   the current pan and the card's screen x 980–1400, the permissible x window per slice is
+   roughly 9–40, 17–48, 24–55, 31–62, 39–70 and 44–77; the sweep, not this table, is the
+   authority, and it clears the current six. Pins are `translate(-50%, -118%)`, so they float
+   into the ~6% of image height above their own y — keep landmark chips 8% clear of one.
+   **The order changed with this painting:** Hospitals moved from 5th to 6th, swapping with
+   Private Estates, because here the hospital with the helipad is at x 76 while the mansion run
+   is at x 64. Current anchors, in order: Retail Plazas (25,42), Homes & Driveways (35,49),
+   Offices & Campuses (43,34), Schools & Daycares (57,61), Private Estates (64,53), Hospitals &
+   Clinics (76,48) — each with a comment naming the painted feature it points at, so the next
+   swap can hunt for the same building instead of reusing the same number. Hospitals at x 76 is
+   the tightest of the six against its slice's upper bound; re-check it first if the card widens.
 6. **Pin fade timing vs. the card.** The card is `sm:right-10 max-w-[420px]`, so it owns
    x 980–1400 on a 1440px viewport. Pins pan in from the right, so at the start of its own
    slice every pin was still under the card — and the card is glass, so the label showed
@@ -723,8 +756,10 @@ wrong by estimating instead.**
 
 The section background went navy → pale slate (`#b9c2cf`) → `#a3abb8`, tracking the cooler,
 darker sky of each successive painting. It is only visible before the image paints, or on a
-viewport wider than the artwork's aspect ratio where the painting no longer spans it; a
-background that does not match the art reads as a broken band in both cases.
+viewport wider than the artwork's aspect ratio times the wrapper height, where the painting no
+longer spans it; a background that does not match the art reads as a broken band in both cases.
+**Re-framing tightened that bound from 3.49:1 to 2.84:1**, so a 32:9 display now lands there
+where before only a synthetic viewport would.
 
 The artwork feathers into a cream paper margin over its outermost ~20px, with no hard edge
 to crop to — the fade is deliberate and is left in place. Do not "fix" it by cropping: it
@@ -737,16 +772,89 @@ spans that actually carry text, classifies each label as pin or chip from its in
 (`-118%` means pin), and then asserts three things: no chip touches the card or the nav, no
 label touches another label, and — the useful one — it prints the tightest chip-to-card
 vertical clearance, so a pass can still be read as fragile. That last readout is what caught
-"GO Lakeshore" passing with 10px of daylight; it moved to (86,31) for 38px desktop / 35px
-mobile. Current tightest margins are 38px, 45px and 53px on desktop and 27px on mobile.
+"GO Lakeshore" passing with 10px of daylight. After the re-framing the tightest margins are
+35px (High Park), 35px (GO Lakeshore) and 53px (Ajax) on desktop, and 24px on mobile.
 
-Two things this section has now taught twice, so they are worth stating plainly. **Assertions
+Three things this section has now taught twice, so they are worth stating plainly. **Assertions
 and vision catch different bug classes and both are needed** — the sweep found every geometry
-collision and none of the contrast problems, while the screenshots found the illegible note
-and would never have found a 5px overlap. And **do not diagnose a rendering bug from a
-screenshot taken at a fade-ramp boundary**: a pin's ramp completes at `range[0] + 0.11`, and
-because `progress` is a spring still catching up after a scroll jump, sampling exactly there
-photographs a fully working pin as a 17% ghost. Shoot at `+0.15` with a 2.2s settle.
+collision and none of the contrast problems, while the screenshots found the illegible note and
+would never have found a 5px overlap. On the re-framing round the sweep returned a clean PASS
+while a screenshot showed the "Lake Ontario" pill broken onto two lines: its wrapper is
+`left: 95%` inside the panning container, so its available width is whatever remains to that
+container's right edge — 157px at 3143px wide, 128px at 2556px, which is under the label's
+max-content width. Fixed with `whitespace-nowrap`, which the rail and yard chips already had.
+And **do not diagnose a rendering bug from a screenshot taken at a fade-ramp boundary**: a pin's
+ramp completes at `range[0] + 0.11`, and because `progress` is a spring still catching up after a
+scroll jump, sampling exactly there photographs a fully working pin as a 17% ghost. Shoot at
+`+0.15` with a 2.2s settle.
+
+## Logo and credential marks (2026-08-28)
+
+The owner supplied two files, now at `media-archive/brand-source/{Logo,Certification}.jpg` —
+gitignored like the rest of media-archive, so **keep your own copy; they cannot be recovered from
+a clone**. The six `.webp` files built from them in `public/images/brand/` *are* tracked.
+
+Both arrived as **JPEG with the transparency checkerboard baked in as real pixels**, so there was
+no alpha channel to recover and the checkerboard had to be keyed out. `tools/analyze-brand-source.py`
+measures the sources and `tools/extract-brand-marks.py` does the extraction; the thresholds in it
+are measured, not chosen. The rule is "how far is this pixel from the neutral background band",
+taken as the larger of a luminance case and a chroma case, and **both need a deadband rather than
+just a start point** — that was the whole first-pass bug. The certification JPEG subsamples
+chroma, so every hard checkerboard edge carries 5–12 units of false colour; a chroma ramp starting
+at 0 turned that ringing into alpha 0.2 and printed a ghost of the checkerboard into the output.
+The real marks sit at chroma 130+, so a knee at 20 costs nothing.
+
+Check the result by assertion, not by eye: each output is trimmed to its own artwork bounds plus a
+10px pad, so **any alpha above 0.06 in that pad is leftover background**. That check caught three
+things a contact sheet did not — a crop line through the snowflake's right-hand spur, a crop line
+through the descender of the "p" in *cspaat*, and a clipped artefact bar hanging above the WSIB
+lockup that had to be masked out rather than cropped around, because a crop through a shape just
+leaves that shape touching the edge of the file.
+
+Two deliberate departures from the source strip. A 122px grey blob floating left of the SIMA "S"
+is compression damage and is dropped. SIMA is re-inked to `INK` because, measured over its own
+mask, its kept pixels have mean chroma 0.7 — it is a one-colour knockout, and the other three
+credentials are built for white, so without a dark variant SIMA would be the only mark needing its
+own background.
+
+**The credential artwork is a degraded reproduction and should be replaced.** "ACCREDITED" in the
+BBB mark is smeared past legibility, "landscape ontario" has a blur band through it, and the
+source's "ONTARIO" under WSIB is half-drawn (it keys out on its own, being grey-on-grey under both
+knees). At the shipped 42px it mostly reads, and at 2x it does not. Official files from each of
+the four organisations are the fix; drop them in under the same names and nothing else changes.
+
+Placement, and the reasoning, since "where" was the actual question:
+
+- **Credentials** get their own section between `Pricing` and `QuoteFooter`, not a block appended
+  to Pricing — Pricing positions two peeking cards at `top-1/4`/`bottom-1/4` of its own box and is
+  `overflow-hidden`, so growing it slides both and changes how much of each is clipped. Last on
+  the light half of the page, so the marks are the final thing read before the navy CTA asks for
+  an email. White tiles on the warm PAPER because three of the four are drawn for white (BBB
+  brings its own white box, which floats oddly on a warm ground) and a tile per mark gives four
+  differently-proportioned lockups a shared silhouette.
+- **The nav pill's ice-blue chip** takes `logo-mark.webp` in place of lucide's `Snowflake`. The two
+  are not interchangeable: the company glyph has square terminals and a stepped, plotted geometry
+  where lucide's is a six-spoke asterisk.
+- **The footer and the menu overlay** take `logo-white.webp`. The footer had no logo at all before
+  — the company name appeared only inside the copyright line, in the same small mono as the yard
+  address, so the page ended on fine print.
+- **Still unbranded:** `auth.tsx`, `dashboard.tsx` and `admin.tsx` each draw a lucide `Snowflake`
+  in an ICE chip plus a re-typed name. Swapping in `logo-mark.webp` is the same one-line change as
+  the nav; run `BRAND_EXTRAS=1` first if a lockup on a light background is wanted there.
+- `CERTIFICATIONS` lives in `src/lib/company.ts` under the same rule as the stats: nothing beyond
+  what the supplied artwork shows. No membership numbers, no "accredited since" dates, no claim
+  about what any of them covers, and `href` is null on all four — a guessed issuer URL that 404s
+  or lands on another company is worse than no link. The component renders an anchor when `href`
+  is set and a plain tile when it is not, so filling them in is the only change needed.
+
+Two layout traps, both caught by screenshot:
+
+- **`w-auto` does not survive a column flex parent.** The footer lockup is a flex item in a
+  `flex-col`, where the default `align-items: stretch` sets the cross axis — the width — and beats
+  `w-auto`. It rendered as an 845x30px smear until `self-start` was added.
+- As a wrapping flex row the four credential tiles broke 2-and-2 with each row sized to its own
+  content, leaving the block ragged down both edges on mobile. A 2-column grid with `w-full` tiles
+  below `sm` makes all four identical.
 
 ## Per-city painted maps (2026-08-25)
 

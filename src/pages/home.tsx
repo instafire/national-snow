@@ -52,7 +52,7 @@ import MapPortal, { openMapPlace, openYardHome } from "@/components/map-portal";
 import SubscribePill from "@/components/subscribe-pill";
 import ConditionsBanner from "@/components/conditions-banner";
 import { CONTACT, ICE, INK, NAVY, PAPER, TUNGSTEN } from "@/lib/brand";
-import { COMPANY_STATS, REVIEW_COUNT, yearsRunning } from "@/lib/company";
+import { CERTIFICATIONS, COMPANY_STATS, REVIEW_COUNT, yearsRunning } from "@/lib/company";
 
 
 /* ---------------------------------- utils --------------------------------- */
@@ -180,11 +180,23 @@ function FloatingNav() {
         <div className="glass-light-strong flex items-center gap-2 rounded-full p-1.5 shadow-[0_18px_50px_-24px_oklch(0.2_0.04_250/0.55)]">
           <a
             href="#top"
-            className="flex size-11 items-center justify-center rounded-full text-white shadow-inner"
+            className="flex size-11 items-center justify-center rounded-full shadow-inner"
             style={{ background: ICE }}
-            aria-label="National Snow — back to top"
+            aria-label="National Snow Removal — back to top"
           >
-            <Snowflake className="size-5" strokeWidth={2.4} />
+            {/*
+              The real brand mark rather than lucide's generic snowflake. The two are not
+              interchangeable: the company glyph has square terminals and a stepped, plotted
+              geometry, where lucide's is a six-spoke asterisk. This is the one slot on the page
+              where a ~24px square is the right shape for it. Decorative here — the anchor
+              already carries the accessible name, so alt is empty to avoid announcing it twice.
+            */}
+            <img
+              src="/images/brand/logo-mark.webp"
+              alt=""
+              aria-hidden
+              className="h-[22px] w-auto"
+            />
           </a>
           <div className="hidden px-1 sm:block">
             <p className="font-display text-[15px] leading-none tracking-tight" style={{ color: INK }}>
@@ -232,6 +244,15 @@ function FloatingNav() {
             >
               <X className="size-5" />
             </button>
+            {/* Mirrors the close button in the opposite corner, so the overlay is anchored by the
+                brand on one side and the exit on the other. h-8 was tried first and read as a
+                favicon next to 60px menu type — "SNOW REMOVAL" is the smaller of the two lines
+                and needs the lockup at 40px+ before it resolves. */}
+            <img
+              src="/images/brand/logo-white.webp"
+              alt="National Snow Removal"
+              className="absolute left-6 top-8 h-10 w-auto opacity-90 md:left-10 md:h-12"
+            />
             {MENU_LINKS.map((l, i) => (
               <motion.a
                 key={l.href}
@@ -679,17 +700,22 @@ type Location = {
  * slice the map has panned to a specific place, so a pin has to sit inside its own slice's
  * window or it is simply not on screen when it fires.
  *
- * Re-derived for the 2200x945 artwork on a 1440x900 viewport. At 150vh tall the image
- * renders 3143px wide, so the window shows 45.8% of the image, 1% of image width is 31.4
- * screen px, and the pan covers 1703px over the 0.02→0.98 of progress it is mapped to.
+ * Re-derived for the 2200x945 artwork on a 1440x900 viewport after the 2026-08-28 re-framing.
+ * At 122vh tall the image renders 2556px wide, so the window shows 56.3% of the image, 1% of
+ * image width is 25.6 screen px, and the pan covers 1116px over the 0.02→0.98 of progress it is
+ * mapped to. Zooming out widened every window, which is why no pin had to move.
  *
  * A pin lights at range[0] + 0.09 and goes out at range[1] + 0.05 (see MapPin). Feeding
  * those two moments through the pan gives each slice a window of image-x it can legally
  * occupy — clear of the location card at the start, still on screen at the end:
  *
- *     slice 0  x 13–32     slice 3  x 41–60
- *     slice 1  x 22–42     slice 4  x 51–70
- *     slice 2  x 32–51     slice 5  x 56–79
+ *     slice 0  x  9–40     slice 3  x 31–62
+ *     slice 1  x 17–48     slice 4  x 39–70
+ *     slice 2  x 24–55     slice 5  x 44–77
+ *
+ * These are computed, and the rect sweep is what actually confirms them; it clears all six.
+ * Hospitals at x 76 has the least room against its slice's upper bound — re-check that one
+ * first if the location card ever gets wider.
  *
  * Two things bite here, and both were found by measuring rather than by eye:
  *
@@ -797,55 +823,56 @@ type MapLabel = {
 };
 
 /*
- * Percentages are of the map image, not the viewport, so they move with the artwork.
+ * Percentages are of the map image, not the viewport, so they move with the artwork — and with
+ * the framing.
  *
- * Only y 17%–83% is ever on screen: the image renders at 150vh centred on a 100vh
- * sticky viewport, so the top and bottom sixths are always cropped. Two fixed overlays eat
- * into what is left of that — the location card and the floating nav — which is what rules 1
- * and 2 below are about. Chips are centred on their coordinate, so keep x under about 95 or
- * the chip hangs off the right edge of the image at the end of the pan.
+ * Only y 1.2%–83.2% is ever on screen: the image renders at 122vh offset 1.5vh above a 100vh
+ * sticky viewport, so a thin sliver off the top and a sixth off the bottom are cropped. Two
+ * fixed overlays eat into what is left — the location card and the floating nav — which is what
+ * rules 1 and 2 below are about. Chips are centred on their coordinate, so keep x under about 95
+ * or the chip hangs off the right edge of the image at the end of the pan.
  *
  * These are re-read against the 2200x945 artwork. Anything anchored to a painted feature —
  * the CN Tower, the park rink, the plow yard, the rail viaduct, the shoreline — has to be
  * re-measured if the artwork is ever swapped again; the city names are decorative and only
- * need to stay in the pale distance band, which in this scene is y 19–25.
+ * need to stay in the pale distance band, which after the re-framing is y 4–21.
  *
  * Four rules, all of them learned by measuring rather than by looking:
  *
- * 1. THE LOCATION CARD SWEEPS IMAGE Y 33.9–71.9 AND NO CHIP MAY SIT INSIDE THAT. At rest the
- *    card is `top-1/2 -translate-y-1/2` and its box measures screen y 257–710 of 900 on
- *    desktop and 240–664 of 844 on mobile, which is image y 35.6–69.3 either way. But it also
- *    translates as it fades: 56px up on the way out and 56px down on the way in, and it counts
- *    as on screen from opacity 0.05, so the band it can occupy is wider than the band it rests
- *    in. Adding the excursions at that threshold gives 33.9 at the top and 71.9 at the bottom.
+ * 1. THE LOCATION CARD SWEEPS SCREEN Y 233–746 OF 900 AND NO CHIP MAY SIT INSIDE THAT. It is
+ *    stated in screen space on purpose: the card is positioned against the sticky viewport, not
+ *    the image, so this is the one number the framing does not change. At rest its box measures
+ *    screen y 257–710 on desktop and 240–664 of 844 on mobile. But it also translates as it
+ *    fades: 56px up on the way out and 56px down on the way in, and it counts as on screen from
+ *    opacity 0.05, so the band it can occupy is wider than the band it rests in. In the current
+ *    framing that screen band is image y 22.4–68.7; under the old 150vh one it was 33.9–71.9.
  *
  *    Unlike a pin, a chip has NO fade timing — it is visible at every scroll position, and
  *    because it drifts horizontally with the pan it eventually passes through any fixed screen
  *    x. So a colliding chip cannot be rescued by moving it sideways or by retiming it; it has
- *    to clear the card vertically. Chips are ~26px tall, i.e. ±1% of image height, so the legal
- *    bands are y 19–32 above and y 73–74 below, the latter hemmed in by the nav in rule 2.
+ *    to clear the card vertically. Chips are ~26px tall, i.e. ±1.2% of image height, so the
+ *    legal bands are y below 22.4 above the card and y 68.7–72.5 below it, the latter hemmed in
+ *    by the nav in rule 2.
  *
  *    That lower band only exists because the card's entry rise was cut from 180px to 56px —
- *    at 180px the sweep reached image y 77.6, which is past the nav, and there was no legal
- *    band below the card at all. See the comment on LocationCard's `y`.
+ *    at 180px the sweep reached past the nav and there was no legal band below the card at all.
+ *    See the comment on LocationCard's `y`.
  *
- *    On desktop alone a chip west of x 31 escapes regardless: the card starts at screen x 981
- *    and the pan is 1703px, so image x 31 sits at screen 974 at rest and only ever travels
- *    further left. That is exactly why "Brampton Yard Home" at x 9 passed desktop and failed
- *    mobile, where the card is `inset-x-4` and spans the full width. Don't lean on it. Every
+ *    Do not lean on "the card is only on the right half": "Brampton Yard Home" at x 9 passed
+ *    desktop and failed mobile, where the card is `inset-x-4` and spans the full width. Every
  *    chip is a <button>, so a card resting on top of one silently swallows the click.
  *
  * 2. The floating bottom nav sits over this section, roughly the centre 400px of the last
- *    70px of the viewport. Its top edge measures at image y 77.3, and because labels drift
- *    horizontally, ANY chip below that near mid-x slides under it at some scroll position.
- *    With the ±1% half-height, y 74 is the floor.
+ *    70px of the viewport. Its top edge measures at screen y 824 of 900, and because labels
+ *    drift horizontally, ANY chip below that near mid-x slides under it at some scroll position.
+ *    With the ±13px half-height, image y 72.5 is the floor.
  *
  * 3. Landmark chips and MapPin chips share this coordinate space but are anchored
- *    differently — a pin is translated -118% so it floats ABOVE its own y, into the ~5% of
+ *    differently — a pin is translated -118% so it floats ABOVE its own y, into the ~6% of
  *    image height above it. Keep landmarks at least 8% of image height away from any pin.
  *
  * 4. Chips are roughly 4–8% of image width, so two on the same y need about 7% of x between
- *    their centres. The city row is staggered between y 19 and y 23–25 to buy slack.
+ *    their centres. The city row is staggered between y 4.1 and y 21.3 to buy slack.
  *
  * Four labels from the previous artwork are gone, and none of them should be added back
  * without something in the painting to hang them on:
@@ -861,42 +888,64 @@ type MapLabel = {
  *   "Scarborough Bluffs" — the eastern shore here is a flat beach with pack ice, no bluffs,
  *                          and its old y of 76 was inside the nav band anyway.
  */
+/*
+ * y values are in image space, and the mapping to screen space is
+ * `screenY(vh) = y x 1.22 - 1.5` — see the derivation in CoverageMap. Every y here was
+ * re-solved when the map was zoomed out on 2026-08-28, using
+ * `newY = (1.5 x oldY - 23.5) / 1.22`, which is the transform that holds a chip at the exact
+ * screen position it had under the old 150vh framing. That mattered because the usable bands
+ * are defined by two things that did not move: the location card sweeps screen y 233-746px, and
+ * the floating nav's top edge is at 824px. Solving for screen position rather than re-guessing
+ * image position is what carried the previously measured clearances across unchanged.
+ *
+ * The side effect is that the lower-numbered city chips now sit over the horizon haze and sky
+ * rather than over ground, because that is what the top of the screen shows once the artwork is
+ * no longer cropped above the skyline. They stay legible there — `glass-light-strong` is a light
+ * chip with dark ink, so a bright backdrop is its best case, not its worst.
+ */
 const MAP_LABELS: MapLabel[] = [
-  { text: "Oakville", x: 3, y: 33, kind: "city" },
-  { text: "Caledon", x: 6, y: 20, kind: "city" },
-  { text: "Mississauga", x: 12, y: 29, kind: "city" },
-  { text: "Brampton", x: 20, y: 19, kind: "city" },
-  { text: "Etobicoke", x: 33, y: 23, kind: "city" },
-  { text: "Woodbridge", x: 42, y: 19, kind: "city" },
-  { text: "Vaughan", x: 50, y: 23, kind: "city" },
-  { text: "Toronto", x: 62, y: 20, kind: "city" },
-  { text: "Richmond Hill", x: 75, y: 19, kind: "city" },
-  { text: "North York", x: 79, y: 25, kind: "city" },
-  { text: "Scarborough", x: 86, y: 20, kind: "city" },
-  { text: "Markham", x: 91, y: 24, kind: "city" },
-  { text: "Ajax", x: 95, y: 31, kind: "city" },
-  // The rink oval runs x 54–68, y 35–43 — dead centre of the card band, so there is no y on
-  // the park itself that is legal. This sits on the treeline along its northern edge instead
-  // and reads as labelling the green space below it, which is how map labels work anyway.
-  { text: "High Park", x: 54, y: 32, kind: "landmark", icon: Landmark },
-  { text: "CN Tower · Downtown", x: 69, y: 28, kind: "landmark", icon: Building2 },
+  { text: "Oakville", x: 3, y: 21.3, kind: "city" },
+  { text: "Caledon", x: 6, y: 5.3, kind: "city" },
+  { text: "Mississauga", x: 12, y: 16.4, kind: "city" },
+  { text: "Brampton", x: 20, y: 4.1, kind: "city" },
+  { text: "Etobicoke", x: 33, y: 9, kind: "city" },
+  { text: "Woodbridge", x: 42, y: 4.1, kind: "city" },
+  { text: "Vaughan", x: 50, y: 9, kind: "city" },
+  { text: "Toronto", x: 62, y: 5.3, kind: "city" },
+  { text: "Richmond Hill", x: 75, y: 4.1, kind: "city" },
+  { text: "North York", x: 79, y: 11.5, kind: "city" },
+  { text: "Scarborough", x: 86, y: 5.3, kind: "city" },
+  { text: "Markham", x: 91, y: 10.2, kind: "city" },
+  { text: "Ajax", x: 95, y: 18.9, kind: "city" },
+  // Three landmark chips whose features sit inside the card's swept band and therefore cannot
+  // be labelled from on top of themselves. All three now annotate from above, which is what
+  // zooming the map out cost: the legal strip above the card is image y < 22.4%, and the rink
+  // (y 35–43), the tower's base (y ~47) and the GO viaduct (y 27–41) are all below that.
+  //   High Park — above the rink oval at x 54–68. Reads as labelling the green space beneath it,
+  //               which is how map labels work anyway.
+  //   CN Tower  — the one chip the zoom-out actually helped. The pod is at image y 5.7–7.2% and
+  //               the antenna tip at 0.7%, so at y 15.2 the chip sits at the foot of a tower
+  //               that is now fully drawn above it. Under the old crop the pod was off-screen
+  //               and this chip pointed at an unidentifiable shaft.
+  { text: "High Park", x: 54, y: 20.1, kind: "landmark", icon: Landmark },
+  { text: "CN Tower · Downtown", x: 69, y: 15.2, kind: "landmark", icon: Building2 },
   // The southern run of mansions, x 62–80 / y 69–79: below the card's swept band, above the nav.
-  { text: "Bridle Path", x: 67, y: 74, kind: "landmark", icon: Castle },
-  // On the train itself: the lit GO consist runs diagonally from x 84 / y 27 down to x 96 /
-  // y 41, so this row puts the chip over the carriages. y 33 also worked but measured only
-  // 10px of clearance under the card's exit lift, the tightest margin on the map — one longer
-  // label or one font bump would have eaten it.
-  { text: "GO Lakeshore", x: 86, y: 31, kind: "rail", icon: TrainFront },
-  // Open water begins at x 92 on this row, so the chip clears the shoreline and sits among
-  // the pack ice rather than on the beach.
-  { text: "Lake Ontario", x: 95, y: 74, kind: "lake", icon: Waves },
+  { text: "Bridle Path", x: 67, y: 71.7, kind: "landmark", icon: Castle },
+  //   GO Lakeshore — x moved 86 -> 88 to sit directly over the middle of the consist's run
+  //               rather than over its western end, since the chip can no longer be on the
+  //               train itself. y 19 measures 35px of clearance under the card's entry lift on
+  //               desktop and 33px on mobile; y 21 was tried first and left 3px.
+  { text: "GO Lakeshore", x: 88, y: 19, kind: "rail", icon: TrainFront },
+  // Open water on this row begins at x 92, so the chip clears the shoreline and sits among the
+  // pack ice rather than on the beach.
+  { text: "Lake Ontario", x: 95, y: 71.7, kind: "lake", icon: Waves },
   // On the plowed apron east of the salt dome, not on the depot roof — that runs y 59–67,
   // inside the card band. Kept clear of the yellow loaders at x 21–26 too: this chip is
   // tungsten, and amber-on-yellow was the one option here with no contrast at all. The x
   // also buys it screen time, since a chip at x 9 has panned off the left edge of the
   // viewport by a third of the way through the section.
-  { text: "Brampton Yard Home", x: 27, y: 74, kind: "yard" },
-  { text: "our plows run all night", x: 40, y: 74, kind: "note" },
+  { text: "Brampton Yard Home", x: 27, y: 71.7, kind: "yard" },
+  { text: "our plows run all night", x: 40, y: 71.7, kind: "note" },
 ];
 
 function MapLabelChip({ label }: { label: MapLabel }) {
@@ -919,7 +968,13 @@ function MapLabelChip({ label }: { label: MapLabel }) {
     return (
       <span className="flex items-center gap-1.5 rounded-full bg-[oklch(0.42_0.08_236/0.88)] px-3 py-1.5 text-[oklch(0.97_0.01_220)] shadow-lg ring-1 ring-white/20">
         <Waves className="size-3" />
-        <span className="font-mono2 text-[10px] font-semibold uppercase tracking-[0.18em]">{label.text}</span>
+        {/* nowrap, like the rail and yard chips. Without it this pill broke onto two lines once
+            the map was zoomed out: the chip's wrapper is `left: 95%` inside the panning
+            container, so its available width is whatever is left to that container's right edge
+            — 157px when the artwork rendered 3143px wide, but 128px at 2556px, which is under
+            this label's max-content width. A chip's line count should not depend on how far
+            right it happens to sit. */}
+        <span className="font-mono2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.18em]">{label.text}</span>
       </span>
     );
   }
@@ -946,8 +1001,8 @@ function MapLabelChip({ label }: { label: MapLabel }) {
       <span
         className={
           label.kind === "city"
-            ? "font-mono2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[oklch(0.26_0.04_250)]"
-            : "text-[11px] font-medium text-[oklch(0.26_0.04_250)]"
+            ? "font-mono2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-[oklch(0.26_0.04_250)]"
+            : "whitespace-nowrap text-[11px] font-medium text-[oklch(0.26_0.04_250)]"
         }
       >
         {label.text}
@@ -1141,27 +1196,55 @@ function CoverageMap() {
   const n = LOCATIONS.length;
 
   /*
-   * 730vh, and the number is derived rather than chosen.
+   * 480vh, and both this and the 122vh below are derived rather than chosen.
    *
-   * The scroll length has to keep pace with how far the map has to travel, so it is a
-   * function of the artwork's aspect ratio. At 150vh tall on a 1440x900 viewport this
-   * 2.328:1 image renders 3143px wide and has to pan 1703px. The previous 2.380:1 artwork
-   * rendered 3213px and panned 1773px over 760vh, which is 2.333px of pan per vh of scroll.
-   * Holding that rate gives 760 x 1703/1773 = 730vh. Left at 760 the map crawls 4% slower,
-   * which is not visible on its own but shifts every pin's timing against the location card.
+   * WHAT CHANGED AND WHY. The panning wrapper used to be 150vh tall, centred on the viewport,
+   * which meant a full third of the artwork was never on screen: only image y 16.67%-83.33%
+   * could ever be seen. The CN Tower's antenna tip sits at image y 0.7%, its sky pod at 2.8%
+   * and its main observation pod at 5.7-7.2% — so the entire recognisable top of the tower, the
+   * distant ridge and the horizon haze were all inside the cropped band. What survived was the
+   * bare middle of the shaft, which is why the landmark chip pointed at something nobody could
+   * identify. Same for the tops of every condo tower.
    *
-   * The bg only shows before the image paints, or on a viewport wider than 3.49:1 where the
-   * artwork no longer spans it. Set just above the mean of the image's visible band
-   * (#858892) so a pre-paint flash reads as more overcast sky rather than a dark bar.
+   * THE FRAMING. 122vh tall, offset 1.5vh above the viewport top rather than centred:
+   *
+   *     top crop    = 1.5/122   =  1.23%  -> visible from image y 1.23%, so the whole tower
+   *                                          reads; only the last ~5px of the antenna needle
+   *                                          is lost, and it is a 1px-wide hairline.
+   *     bottom crop = 20.5/122  = 16.80%  -> visible to image y 83.20%
+   *
+   * The bottom crop is deliberately within a tenth of a percent of the old 16.67%. Biasing the
+   * whole window upward instead of just making it taller is what buys the sky for free: the
+   * bottom third of this artwork holds the depot, the salt dome, the plow line, the estates and
+   * the pack ice, and a symmetric 122vh window would have cut into all of it. The top third
+   * held sky. Trading sky for sky costs nothing.
+   *
+   * THE SCROLL LENGTH. At 122vh on a 1440x900 viewport this 2.328:1 image renders 2556px wide
+   * and has to pan 1116px, against 3143px and 1703px before. The established rate is 2.333px of
+   * pan per vh of scroll (760vh carried 1773px on the artwork before last), so 1116/2.333 =
+   * 478vh, rounded to 480. Holding the old 730vh instead would have crawled the map at 1.53px
+   * per vh — half speed, and 250vh of it, on the section a visitor meets first.
+   *
+   * KNOCK-ON. Every MAP_LABELS y had to move, because the mapping from image space to screen
+   * space changed: screenY(vh) = imageY% x 1.22 - 1.5, where it used to be imageY% x 1.5 - 25.
+   * The chips were re-solved to hold their existing screen positions exactly, which is what
+   * preserves the clearances the rect sweep measured against the location card and the floating
+   * nav. Pin y values are untouched on purpose — a pin is attached to a painted building, and
+   * the buildings did not move.
+   *
+   * The bg only shows before the image paints, or on a viewport wider than 2.84:1 where the
+   * artwork no longer spans it — a tighter bound than the old 3.49:1, so a 32:9 display now
+   * lands there. Set just above the mean of the image's visible band (#858892) so a pre-paint
+   * flash reads as more overcast sky rather than a dark bar.
    */
   return (
-    <section ref={ref} id="coverage" className="relative h-[730vh] bg-[#a3abb8]">
+    <section ref={ref} id="coverage" className="relative h-[480vh] bg-[#a3abb8]">
       <div className="sticky top-0 h-screen overflow-hidden">
         {/* panning map */}
         <motion.div
           ref={imgWrapRef}
-          style={{ x, translateY: "-50%" }}
-          className="absolute left-0 top-1/2 h-[150vh] w-max"
+          style={{ x }}
+          className="absolute left-0 top-[-1.5vh] h-[122vh] w-max"
         >
           <img
             src="/images/snow-map.jpg"
@@ -2104,6 +2187,83 @@ function Pricing() {
   );
 }
 
+/* ------------------------------- credentials -------------------------------- */
+
+/*
+ * Its own section rather than a block appended to Pricing, because Pricing positions two
+ * peeking cards at `top-1/4` and `bottom-1/4` of its own box — growing that section slides both
+ * of them, and it is `overflow-hidden`, so the movement shows up as a change in how much of
+ * each card is clipped.
+ *
+ * Placed here, last on the light half of the page, so the marks are the final thing read before
+ * the navy CTA asks for an email. Trust marks work at the point of commitment, not at the top of
+ * a page where nobody has decided anything yet.
+ *
+ * White tiles on the warm PAPER for two reasons: three of the four marks are drawn for white
+ * (BBB brings its own white box, which floats oddly on a warm ground), and a tile per mark gives
+ * four differently-proportioned lockups a shared silhouette.
+ */
+function Credentials() {
+  return (
+    <section
+      aria-labelledby="credentials-heading"
+      className="relative border-t border-neutral-900/8 py-14 md:py-16"
+      style={{ background: PAPER }}
+    >
+      <div className="mx-auto max-w-5xl px-6">
+        <h2
+          id="credentials-heading"
+          className="font-mono2 text-center text-[11px] uppercase tracking-[0.28em] text-neutral-400"
+        >
+          Accredited, insured & member-certified
+        </h2>
+        {/* Grid on small screens, row on wide ones. As a wrapping flex row the four tiles broke
+            2-and-2 with each row sized to its own content, so the block ended up visibly ragged
+            down both edges. A 2-column grid with full-width tiles makes all four identical. */}
+        <ul className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center md:gap-5">
+          {CERTIFICATIONS.map(({ src, alt, label, href, scale }) => {
+            /* One class list for both branches, so the tile cannot drift between the linked and
+               unlinked cases — which it will be, the moment the real issuer URLs arrive. */
+            const tile =
+              "flex h-[86px] w-full items-center justify-center rounded-2xl bg-white px-6 shadow-sm ring-1 ring-neutral-900/8 sm:w-auto md:px-8";
+            const mark = (
+              <img
+                src={src}
+                alt={alt}
+                /* Height is the controlled dimension and width follows, since the four marks
+                   have different aspect ratios. `scale` trims WSIB's heavier lockup. */
+                style={{ height: `${Math.round(42 * scale)}px` }}
+                className="w-auto"
+                loading="lazy"
+                decoding="async"
+              />
+            );
+            return (
+              <li key={label} className="w-full sm:w-auto">
+                {href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    title={label}
+                    className={`${tile} transition hover:-translate-y-0.5 hover:shadow-md`}
+                  >
+                    {mark}
+                  </a>
+                ) : (
+                  <div title={label} className={tile}>
+                    {mark}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------------- footer --------------------------------- */
 
 function QuoteFooter() {
@@ -2168,23 +2328,41 @@ function QuoteFooter() {
         pb-32: the quote pill is `fixed bottom-5` and ~56px tall, so it parked squarely on top
         of the copyright line and the yard address once you reached the end of the page.
       */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-6 pb-32 md:px-10 md:pb-28">
-        <div className="flex flex-wrap items-center gap-3">
-          <a
-            href={CONTACT.emailHref}
-            className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
-          >
-            {CONTACT.email}
-          </a>
-          <a
-            href={CONTACT.phoneHref}
-            className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
-          >
-            {CONTACT.phone}
-          </a>
-          <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.16em] text-white/40">
-            © {new Date().getFullYear()} National Snow Removal Inc. · {CONTACT.yard}, {CONTACT.city}
-          </span>
+      <div className="relative z-10 flex flex-wrap items-end justify-between gap-6 px-6 pb-32 md:px-10 md:pb-28">
+        <div className="flex flex-col gap-5">
+          {/*
+            The footer had no logo at all before this — the company name appeared only inside the
+            copyright line, set in the same small mono as the yard address, so the page ended on
+            fine print rather than on the brand. The white colourway is the source artwork's own
+            ink; only the mask is reused for the dark variant elsewhere.
+
+            `self-start` is load-bearing, not tidiness. This is a flex item in a `flex-col`, where
+            the default `align-items: stretch` sets the CROSS axis — the width — and beats
+            `w-auto`. Without it the lockup was pulled to the full width of the footer column and
+            rendered as a 845x30px smear.
+          */}
+          <img
+            src="/images/brand/logo-white.webp"
+            alt="National Snow Removal"
+            className="h-9 w-auto self-start md:h-11"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={CONTACT.emailHref}
+              className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
+            >
+              {CONTACT.email}
+            </a>
+            <a
+              href={CONTACT.phoneHref}
+              className="font-mono2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-xs tracking-wide text-white/70 backdrop-blur transition-colors hover:text-white"
+            >
+              {CONTACT.phone}
+            </a>
+            <span className="font-mono2 px-1 text-[11px] uppercase tracking-[0.16em] text-white/40">
+              © {new Date().getFullYear()} National Snow Removal Inc. · {CONTACT.yard}, {CONTACT.city}
+            </span>
+          </div>
         </div>
         <div className="flex gap-3">
           {SOCIALS.map(({ Icon, href, label }) => (
@@ -2220,6 +2398,7 @@ export default function HomePage() {
       <Testimonials />
       <Faq />
       <Pricing />
+      <Credentials />
       <QuoteFooter />
       <QuoteDialog />
       <MapPortal />
