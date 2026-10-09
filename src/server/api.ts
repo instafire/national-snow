@@ -67,6 +67,7 @@ function setSessionCookie(c: Context, token: string) {
   setCookie(c, NSRSESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "Lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: NSRSESSION_DAYS * 24 * 60 * 60,
   });

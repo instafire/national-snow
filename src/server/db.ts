@@ -1,9 +1,11 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 
-mkdirSync("./data", { recursive: true });
+const dbPath = process.env.NATIONAL_SNOW_DB_PATH || "./data/national-snow.db";
+mkdirSync(dirname(dbPath), { recursive: true });
 
-export const db = new Database("./data/national-snow.db", { create: true });
+export const db = new Database(dbPath, { create: true });
 db.run("PRAGMA journal_mode = WAL");
 db.run("PRAGMA foreign_keys = ON");
 
@@ -146,14 +148,25 @@ export function seedIfEmpty() {
   const userCount = db.query("SELECT COUNT(*) AS c FROM users").get() as { c: number };
   if (userCount.c > 0) return;
 
-  const adminPass = process.env.ADMIN_PASSWORD || "snow-admin-2026";
+  const isProduction = process.env.NODE_ENV === "production";
+  const configuredAdminPassword = process.env.ADMIN_PASSWORD;
+  if (isProduction && (!configuredAdminPassword || configuredAdminPassword.trim().length < 16)) {
+    console.error(
+      "[seed] Production bootstrap skipped: set ADMIN_PASSWORD to at least 16 characters before first use."
+    );
+    return;
+  }
+
+  const adminPass = configuredAdminPassword || "snow-admin-2026";
   const adminHash = Bun.password.hashSync(adminPass);
-  const demoHash = Bun.password.hashSync("demo1234");
 
   const insertUser = db.prepare(
     "INSERT INTO users (name, email, password_hash, role, phone) VALUES (?, ?, ?, ?, ?)"
   );
   const admin = insertUser.run("Trevor (Admin)", "admin@nationalsnowremoval.ca", adminHash, "admin", "1 (888) 707-8484");
+  if (isProduction) return;
+
+  const demoHash = Bun.password.hashSync("demo1234");
   const demo = insertUser.run("Aamer Shaikh", "demo@example.com", demoHash, "customer", "(416) 555-0142");
   const demo2 = insertUser.run("Fab Los", "fab@example.com", demoHash, "customer", "(647) 555-0199");
 

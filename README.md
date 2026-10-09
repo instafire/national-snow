@@ -527,6 +527,7 @@ app.post("/api/users", async (c) => {
 
 - `NODE_ENV=production` switches to production mode
 - `ZO_CLIENT_IDENTITY_TOKEN` required for calling Zo API
+- `ADMIN_PASSWORD` — required for a first production seed; keep it in the private deployment environment, not in tracked files
 - Access server vars via `process.env.VAR_NAME` in server code
 - Access client vars prefixed with `VITE_` via `import.meta.env.VITE_VAR_NAME` in React code
 
@@ -989,17 +990,31 @@ import time.** Additive changes go into that same string. Two traps live there:
 - There is no down-migration and no version table. Changing an existing column means writing
   the `ALTER TABLE` by hand.
 
-`seedIfEmpty()` runs only against an empty `users` table and creates the admin
-(`admin@nationalsnowremoval.ca`, password from `ADMIN_PASSWORD` or `snow-admin-2026`), two
-demo customers (`demo@example.com` / `fab@example.com`, both `demo1234`), three properties,
-two contracts, six visits, four quotes and two alerts. **`reviews` is deliberately not
-seeded** — see "Numbers and reviews" below. `pruneSessions()` then drops expired sessions
-and reset tokens older than a week.
+`seedIfEmpty()` runs only against an empty `users` table. Development keeps the documented
+admin fallback (`snow-admin-2026`) and demo accounts (`demo@example.com` / `fab@example.com`,
+both `demo1234`) with sample properties, contracts, visits, quotes and alerts. **These are
+development fixtures, not production credentials or customer data.**
+
+In production, a first seed requires `ADMIN_PASSWORD` with at least 16 characters. If it is
+missing or too short, bootstrap skips account creation and logs a warning rather than creating
+a known credential; when configured, production seeds only the admin account and no demo
+fixtures. Set the value through the private deployment environment and never commit it in
+`zosite.json`. Seeding does not alter a populated database, so rotate any existing admin
+password and remove old demo records before publishing a database created under the previous
+behavior. **`reviews` is deliberately not seeded** — see "Numbers and reviews" below.
+`pruneSessions()` then drops expired sessions and reset tokens older than a week.
+
+### Regression tests
+
+Run `bun test` to verify the environment-specific seed behavior. The tests use
+`NATIONAL_SNOW_DB_PATH` to create a temporary SQLite database and do not touch
+`./data/national-snow.db`.
 
 ### Auth
 
-`ns_session` httpOnly cookie, 30-day expiry, `sessions` joined to `users` on every guarded
-request. Passwords go through `Bun.password.hash` / `.verify`. `useSession()` in
+`ns_session` httpOnly cookie, 30-day expiry, `Secure` in production, `sessions` joined to
+`users` on every guarded request. Passwords go through `Bun.password.hash` / `.verify`.
+`useSession()` in
 `src/lib/api.ts` is the client half. `/dashboard` bounces anyone not signed in to `/login`;
 `/admin` bounces anyone whose role is not `admin`. `/login` and `/signup` bounce an
 already-signed-in visitor to their console — but `/forgot-password` and `/reset-password`
