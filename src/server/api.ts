@@ -183,11 +183,19 @@ function createResetToken(userId: number, origin: ResetOrigin): string {
 }
 
 /**
- * Where an email would be sent, if there were anywhere to send it from. Logged so an
- * operator running the server can always recover a link, and so this is not a silent no-op.
+ * Where an email would be sent, if there were anywhere to send it from.
+ * The log records only who the link is for and a token prefix — never the
+ * full URL. A live reset/setup link in server logs is a password bypass
+ * sitting in plaintext; the full link already lives on the admin console's
+ * overview (`GET /admin/overview` pendingResets), which is where the office
+ * picks it up. This stays the one place to change when a transactional
+ * email provider is added.
  */
-function deliverResetLink(email: string, url: string, origin: ResetOrigin) {
-  console.log(`[password ${origin === "admin" ? "setup" : "reset"}] ${email} -> ${url}`);
+function deliverResetLink(email: string, token: string, origin: ResetOrigin) {
+  const ttl = origin === "admin" ? "7 days" : "60 minutes";
+  console.log(
+    `[password ${origin === "admin" ? "setup" : "reset"}] ${email} — link issued (token ${token.slice(0, 8)}…, expires ${ttl}); full link in admin console`
+  );
 }
 
 api.post("/auth/forgot", async (c) => {
@@ -208,7 +216,8 @@ api.post("/auth/forgot", async (c) => {
       )
       .get(user.id) as { c: number };
     if (recent.c < 3) {
-      deliverResetLink(user.email, resetUrl(c, createResetToken(user.id, "customer")), "customer");
+      const token = createResetToken(user.id, "customer");
+      deliverResetLink(user.email, token, "customer");
     }
   }
   return c.json({ ok: true });
@@ -787,8 +796,9 @@ api.post("/admin/customers", async (c) => {
     db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
   }
 
-  const url = resetUrl(c, createResetToken(userId, "admin"));
-  deliverResetLink(email, url, "admin");
+  const token = createResetToken(userId, "admin");
+  const url = resetUrl(c, token);
+  deliverResetLink(email, token, "admin");
   return c.json({ ok: true, id: userId, propertyId, setupUrl: url });
 });
 
@@ -860,8 +870,9 @@ api.post("/admin/customers/:id/reset-link", (c) => {
     | { id: number; email: string }
     | null;
   if (!customer) return bad(c, "Customer not found", 404);
-  const url = resetUrl(c, createResetToken(customer.id, "admin"));
-  deliverResetLink(customer.email, url, "admin");
+  const token = createResetToken(customer.id, "admin");
+  const url = resetUrl(c, token);
+  deliverResetLink(customer.email, token, "admin");
   return c.json({ ok: true, url });
 });
 
