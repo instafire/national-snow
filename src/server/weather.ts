@@ -152,6 +152,32 @@ function buildRegion(cities: CityForecast[]): Conditions["region"] {
   return { maxNext24Cm, avgTempC, citiesSnowing, status, headline, detail, seasonLabel: season.label };
 }
 
+/**
+ * Snowfall (cm) over the next 24 hours from `now`.
+ *
+ * `times` are Open-Meteo hourly timestamps in local ISO form
+ * ("YYYY-MM-DDTHH:00", America/Toronto) and `snowfall` is the parallel
+ * array of hourly cm. The window starts at the current hour — not at
+ * midnight — so a 6pm check does not count the morning's already-fallen
+ * snow. Falls back to the first 24 hours when the timestamps are missing
+ * or `now` is outside the forecast range.
+ */
+export function next24Snowfall(times: string[], snowfall: number[], now = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const currentHour = `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:00`;
+  let start = times.findIndex((t) => t >= currentHour);
+  if (start < 0) start = 0;
+  return snowfall.slice(start, start + 24).reduce((a, b) => a + (Number(b) || 0), 0);
+}
+
 export async function getConditions(force = false): Promise<Conditions> {
   if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.data;
 
@@ -173,7 +199,7 @@ export async function getConditions(force = false): Promise<Conditions> {
       const cur = row?.current ?? {};
       const code = Number(cur.weather_code ?? 0);
       const hourly: number[] = row?.hourly?.snowfall ?? [];
-      const next24 = hourly.slice(0, 24).reduce((a: number, b: any) => a + (Number(b) || 0), 0);
+      const next24 = next24Snowfall(row?.hourly?.time ?? [], hourly);
       return {
         city: meta.city,
         lat: meta.lat,
