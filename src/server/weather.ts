@@ -152,6 +152,47 @@ function buildRegion(cities: CityForecast[]): Conditions["region"] {
   return { maxNext24Cm, avgTempC, citiesSnowing, status, headline, detail, seasonLabel: season.label };
 }
 
+const HOUR_SECONDS = 3600;
+const DAY_SECONDS = 24 * HOUR_SECONDS;
+
+/**
+ * Estimate snowfall over the next 24 elapsed hours. Open-Meteo attaches
+ * each snowfall total to the END of the preceding hour, using UTC epoch
+ * seconds here so Toronto's daylight-saving changes never skip or repeat
+ * a timestamp. Prorate partial hours uniformly; hourly totals cannot
+ * resolve snowfall within an hour.
+ *
+ * An incomplete forecast must not be interpreted as a dry 24-hour window.
+ */
+export function next24Snowfall(
+  times: number[],
+  snowfall: (number | null)[],
+  now = new Date(),
+): number {
+  const start = now.getTime() / 1000;
+  const end = start + DAY_SECONDS;
+  let coveredUntil = start;
+  let total = 0;
+
+  for (const [i, hourEnd] of times.entries()) {
+    const hourStart = hourEnd - HOUR_SECONDS;
+    const overlapStart = Math.max(start, hourStart);
+    const overlapEnd = Math.min(end, hourEnd);
+    if (overlapEnd <= overlapStart) continue;
+
+    const cm = snowfall[i];
+    if (!Number.isFinite(hourEnd) || overlapStart !== coveredUntil ||
+        typeof cm !== "number" || !Number.isFinite(cm) || cm < 0) {
+      throw new Error("Incomplete hourly snowfall forecast");
+    }
+    total += cm * (overlapEnd - overlapStart) / HOUR_SECONDS;
+    coveredUntil = overlapEnd;
+    if (coveredUntil === end) return total;
+  }
+
+  throw new Error("Incomplete hourly snowfall forecast");
+}
+
 export async function getConditions(force = false): Promise<Conditions> {
   if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.data;
 
@@ -160,9 +201,10 @@ export async function getConditions(force = false): Promise<Conditions> {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,snowfall,snow_depth` +
-    `&hourly=snowfall&forecast_days=2&timezone=America%2FToronto`;
+    `&hourly=snowfall&forecast_days=3&timezone=GMT&timeformat=unixtime`;
 
   try {
+    const forecastTime = new Date();
     const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`open-meteo ${res.status}`);
     const json = await res.json();
@@ -172,8 +214,8 @@ export async function getConditions(force = false): Promise<Conditions> {
       const meta = COVERAGE_CITIES[i] ?? COVERAGE_CITIES[0];
       const cur = row?.current ?? {};
       const code = Number(cur.weather_code ?? 0);
-      const hourly: number[] = row?.hourly?.snowfall ?? [];
-      const next24 = hourly.slice(0, 24).reduce((a: number, b: any) => a + (Number(b) || 0), 0);
+      const hourly: (number | null)[] = row?.hourly?.snowfall ?? [];
+      const next24 = next24Snowfall(row?.hourly?.time ?? [], hourly, forecastTime);
       return {
         city: meta.city,
         lat: meta.lat,
