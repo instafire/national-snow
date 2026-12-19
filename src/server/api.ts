@@ -11,7 +11,7 @@ import { z } from "zod";
 import sharp from "sharp";
 import { bodyLimit } from "hono/body-limit";
 import { getConnInfo } from "hono/bun";
-import { scheduleUtc, todayInToronto } from "../lib/dates";
+import { scheduleUtc, todayInToronto, serviceStatus } from "../lib/dates";
 import { publicOrigin, notifyOffice, sendReset, mailEnabled, queueAlert } from "./mail";
 import { validateContract } from "./contracts";
 
@@ -173,7 +173,6 @@ api.post("/auth/signup", async (c) => {
       "INSERT INTO properties (user_id, label, address, city, property_type) VALUES (?, 'Home', ?, ?, 'residential')",
       [userId, address || "Address to confirm", city],
     );
-    db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
   }
   const token = createSession(userId);
   setSessionCookie(c, token);
@@ -233,9 +232,11 @@ function resetUrl(c: Context, token: string): string {
 
 function createResetToken(userId: number, origin: ResetOrigin): string {
   const token = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
-  // One live token per user: otherwise every retry of the form leaves another
-  // working password bypass behind, and only the newest one is ever used.
-  db.run("UPDATE password_resets SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL", [userId]);
+  // A public reset request must not cancel a setup link being handed over by the office.
+  db.run(
+    "UPDATE password_resets SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL AND (origin='customer' OR ?='admin')",
+    [userId, origin],
+  );
   db.run("INSERT INTO password_resets (token, user_id, origin, expires_at) VALUES (?, ?, ?, datetime('now', ?))", [
     token,
     userId,
@@ -290,12 +291,13 @@ api.post("/auth/forgot", async (c) => {
 api.get("/auth/reset/:token", (c) => {
   const row = db
     .query(
-      `SELECT r.used_at, r.origin, r.expires_at <= datetime('now') AS expired, u.email, u.name
+      `SELECT r.used_at, r.origin, r.expires_at <= datetime('now') AS expired, u.email, u.name, u.role
        FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token = ?`,
     )
     .get(c.req.param("token")) as {
     used_at: string | null;
     origin: string;
+    role: string;
     expired: number;
     email: string;
     name: string;
@@ -304,7 +306,13 @@ api.get("/auth/reset/:token", (c) => {
   if (!row) return c.json({ valid: false, reason: "unknown" as const });
   if (row.used_at) return c.json({ valid: false, reason: "used" as const });
   if (row.expired) return c.json({ valid: false, reason: "expired" as const });
-  return c.json({ valid: true, email: row.email, name: row.name, origin: row.origin });
+  return c.json({
+    valid: true,
+    email: row.email,
+    name: row.name,
+    origin: row.origin,
+    minimum: row.role === "admin" ? 16 : 10,
+  });
 });
 
 api.post("/auth/reset", async (c) => {
@@ -340,6 +348,9 @@ api.post("/auth/reset", async (c) => {
       [token],
     );
     if (!used.changes) return null;
+    db.run("UPDATE password_resets SET used_at=datetime('now') WHERE user_id=? AND used_at IS NULL", [
+      row.user_id,
+    ]);
     db.run("UPDATE users SET password_hash=? WHERE id=?", [hash, row.user_id]);
     db.run("DELETE FROM sessions WHERE user_id=?", [row.user_id]);
     return createSession(row.user_id);
@@ -647,7 +658,10 @@ api.post("/quotes", async (c) => {
   if (body.salting) extras.push("salting: yes");
   if (showEstimate(service))
     extras.push(`est $${Math.round(est.low / 100)}–$${Math.round(est.high / 100)}/season`);
-  const message = [body.message ? String(body.message).trim().slice(0, 1000) : null, `[${extras.join(" · ")}]`]
+  const message = [
+    body.message ? String(body.message).trim().slice(0, 1000) : null,
+    extras.length ? `[${extras.join(" · ")}]` : null,
+  ]
     .filter(Boolean)
     .join("\n\n");
 
@@ -686,6 +700,17 @@ api.post("/quotes", async (c) => {
  * now come from the same constant the page reads; the DB counts are reported separately and
  * unpadded, so they can be trusted for what they are.
  */
+function activeContractCount() {
+  const day = todayInToronto();
+  return (
+    db
+      .query(
+        "SELECT count(*) n FROM contracts WHERE status='active' AND (start_date IS NULL OR start_date<=?) AND (end_date IS NULL OR end_date>=?)",
+      )
+      .get(day, day) as { n: number }
+  ).n;
+}
+
 api.get("/site/stats", (c) => {
   const one = (sql: string) => ((db.query(sql).get() as any)?.c as number) ?? 0;
   return c.json({
@@ -700,7 +725,7 @@ api.get("/site/stats", (c) => {
         ? {
             customers: one("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'"),
             clearedVisits: one("SELECT COUNT(*) AS c FROM visits WHERE status = 'cleared'"),
-            activeContracts: one("SELECT COUNT(*) AS c FROM contracts WHERE status = 'active'"),
+            activeContracts: activeContractCount(),
           }
         : undefined,
     season: seasonInfo(),
@@ -752,10 +777,20 @@ api.get("/dashboard", (c) => {
   const selected = c.req.query("property_id");
   const property = selected ? properties.find((p) => p.id === Number(selected)) : (properties[0] ?? null);
   if (selected && !property) return bad(c, "Property not found", 404);
+  const contractDate = todayInToronto();
   const contract = property
-    ? db
-        .query("SELECT * FROM contracts WHERE property_id=? ORDER BY (status='active') DESC,id DESC LIMIT 1")
-        .get(property.id)
+    ? (db
+        .query(
+          `SELECT * FROM contracts WHERE property_id=? ORDER BY
+          CASE WHEN status='active' AND (start_date IS NULL OR start_date<=?) AND (end_date IS NULL OR end_date>=?) THEN 0
+               WHEN status='active' AND start_date>? THEN 1 ELSE 2 END,
+          CASE WHEN status='active' AND start_date>? THEN start_date END,id DESC LIMIT 1`,
+        )
+        .get(property.id, contractDate, contractDate, contractDate, contractDate) as {
+        status: string;
+        start_date: string | null;
+        end_date: string | null;
+      } | null)
     : null;
   const visits = property
     ? db
@@ -782,7 +817,7 @@ api.get("/dashboard", (c) => {
     properties,
     watches,
     property,
-    contract,
+    contract: contract ? { ...contract, status: serviceStatus(contract, contractDate) } : null,
     visits,
     quotes,
     alerts,
@@ -793,15 +828,22 @@ api.post("/dashboard/service-request", async (c) => {
   const user = requireUser(c);
   if (user instanceof Response) return user;
   const body = await c.req.json().catch(() => ({}));
-  const service = String(body.service || "Extra visit").slice(0, 120);
-  const notes = body.notes ? String(body.notes).slice(0, 500) : null;
+  const requested = z
+    .object({
+      service: z.string().trim().min(1).max(120).default("Extra visit"),
+      notes: z.string().trim().max(500).nullish(),
+    })
+    .safeParse(body);
+  if (!requested.success) return bad(c, "Choose a service and keep your instructions under 500 characters.");
+  const { service } = requested.data;
+  const notes = requested.data.notes || null;
   const propertyId = body.property_id
     ? Number(body.property_id)
     : ((db.query("SELECT id FROM properties WHERE user_id = ? ORDER BY id LIMIT 1").get(user.id) as any)?.id ?? 0);
   const prop = db.query("SELECT * FROM properties WHERE id = ? AND user_id = ?").get(propertyId, user.id) as any;
   if (!prop) return bad(c, "Property not found", 404);
   const pending = db
-    .query("SELECT id FROM visits WHERE property_id=? AND status='requested' AND service=?")
+    .query("SELECT id FROM visits WHERE property_id=? AND status='requested' AND service=? COLLATE NOCASE")
     .get(propertyId, service);
   if (pending) return bad(c, "This service is already awaiting dispatch.", 409);
   db.run(
@@ -823,7 +865,7 @@ api.get("/admin/overview", (c) => {
   const counts = {
     customers: q("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'"),
     properties: q("SELECT COUNT(*) AS c FROM properties p JOIN users u ON u.id=p.user_id WHERE u.role='customer'"),
-    activeContracts: q("SELECT COUNT(*) AS c FROM contracts WHERE status = 'active'"),
+    activeContracts: activeContractCount(),
     newQuotes: q("SELECT COUNT(*) AS c FROM quotes WHERE status = 'new'"),
     requestedJobs: q("SELECT COUNT(*) AS c FROM visits WHERE status = 'requested'"),
     enRoute: q("SELECT COUNT(*) AS c FROM visits WHERE status = 'en_route'"),
@@ -897,8 +939,8 @@ api.patch("/admin/quotes/:id", async (c) => {
   if (user instanceof Response) return user;
   const id = Number(c.req.param("id"));
   const body = await c.req.json().catch(() => ({}));
-  const status = String(body.status || "");
-  if (!isQuoteStatus(status)) {
+  const status = body.status;
+  if (status !== undefined && !isQuoteStatus(status)) {
     return bad(c, `Invalid status. Expected one of: ${QUOTE_STATUSES.join(", ")}`);
   }
   const cur = db.query("SELECT * FROM quotes WHERE id=?").get(id) as any;
@@ -911,7 +953,12 @@ api.patch("/admin/quotes/:id", async (c) => {
       : String(body.admin_notes || "")
           .trim()
           .slice(0, 2500) || null;
-  db.run("UPDATE quotes SET status=?,admin_notes=?,price_cents=? WHERE id=?", [status, notes, price, id]);
+  db.run("UPDATE quotes SET status=?,admin_notes=?,price_cents=? WHERE id=?", [
+    status ?? cur.status,
+    notes,
+    price,
+    id,
+  ]);
   return c.json({ ok: true });
 });
 
@@ -1053,7 +1100,6 @@ api.post("/admin/customers", async (c) => {
         ],
       );
       propertyId = Number(p.lastInsertRowid);
-      db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
     }
 
     if (quote) db.run("UPDATE quotes SET status='won',user_id=? WHERE id=?", [userId, quote.id]);
@@ -1128,7 +1174,6 @@ api.post("/admin/properties", async (c) => {
     "INSERT INTO properties (user_id, label, address, city, property_type, notes) VALUES (?, ?, ?, ?, ?, ?)",
     [userId, label, address, city, type, body.notes ? String(body.notes).trim().slice(0, 500) : null],
   );
-  db.run("INSERT OR IGNORE INTO city_watches (user_id, city) VALUES (?, ?)", [userId, city]);
   return c.json({ ok: true, id: Number(res.lastInsertRowid) });
 });
 
@@ -1201,7 +1246,7 @@ api.post("/admin/storm-run", async (c) => {
   return db
     .transaction(() => {
       const find = db.query(`SELECT p.address FROM properties p JOIN contracts k ON k.property_id=p.id
-    JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.city=? AND u.role='customer'
+    JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.city=? COLLATE NOCASE AND u.role='customer'
     AND k.status='active' AND k.trigger_cm<=? AND (k.start_date IS NULL OR k.start_date<=?)
     AND (k.end_date IS NULL OR k.end_date>=?)`);
       const clash = db.query(`SELECT 1 FROM visits WHERE property_id=? AND
@@ -1232,6 +1277,17 @@ const jobFields = z.object({
   notes: z.string().trim().max(500).nullable(),
 });
 
+function duplicateVisit(propertyId: number, time: string, service: string, ignoreId = 0) {
+  return db
+    .query(
+      `SELECT id FROM visits WHERE property_id=? AND datetime(scheduled_for)=datetime(?)
+   AND service=? COLLATE NOCASE AND id!=? AND status!='cancelled'`,
+    )
+    .get(propertyId, time, service, ignoreId);
+}
+const duplicateMessage =
+  "This service is already booked for the property at that time. Edit the existing visit or choose another time.";
+
 api.post("/admin/jobs", async (c) => {
   const user = requireAdmin(c);
   if (user instanceof Response) return user;
@@ -1244,6 +1300,7 @@ api.post("/admin/jobs", async (c) => {
   if (!db.query("SELECT id FROM properties WHERE id=?").get(property_id)) return bad(c, "Property not found", 404);
   const time = scheduled_for && scheduleUtc(scheduled_for);
   if (!time) return bad(c, "Choose an unambiguous Toronto date and time.");
+  if (duplicateVisit(property_id, time, service)) return bad(c, duplicateMessage, 409);
   const res = db.run(
     "INSERT INTO visits(property_id,crew,service,scheduled_for,notes,status) VALUES(?,?,?,?,?,'scheduled')",
     [property_id, crew, service, time, notes || null],
@@ -1270,6 +1327,7 @@ const editJob = jobFields
   .partial()
   .extend({
     status: z.enum(JOB_STATUSES).optional(),
+    expected_status: z.enum(JOB_STATUSES).optional(),
     gps_note: z.string().trim().max(200).nullable().optional(),
     photo: z.string().max(7300000).nullable().optional(),
   })
@@ -1301,6 +1359,8 @@ api.patch("/admin/jobs/:id", async (c) => {
   }
   const cur = db.query("SELECT * FROM visits WHERE id=?").get(id) as any;
   if (!cur) return bad(c, "Job not found", 404);
+  if (patch.expected_status && patch.expected_status !== cur.status)
+    return bad(c, "Dispatch changed this visit. Refresh and review it before saving.", 409);
   const status = patch.status ?? cur.status;
   const time =
     patch.scheduled_for === undefined
@@ -1309,6 +1369,15 @@ api.patch("/admin/jobs/:id", async (c) => {
   if ((patch.scheduled_for && !time) || (status === "scheduled" && !time))
     return bad(c, "Choose an unambiguous Toronto date and time before scheduling.");
   if (image && status !== "cleared") return bad(c, "Photos belong to completed visits.");
+  if (
+    status !== "cancelled" &&
+    time &&
+    (time !== cur.scheduled_for ||
+      (patch.service && patch.service !== cur.service) ||
+      cur.status === "cancelled") &&
+    duplicateVisit(cur.property_id, time, patch.service ?? cur.service, id)
+  )
+    return bad(c, duplicateMessage, 409);
   const reopen = cur.status === "cleared" && status !== "cleared";
   const clearedAt =
     status === "cleared" ? cur.cleared_at || new Date().toISOString().slice(0, 19).replace("T", " ") : null;
@@ -1365,15 +1434,15 @@ api.post("/admin/alerts", async (c) => {
   const user = requireAdmin(c);
   if (user instanceof Response) return user;
   const body = await c.req.json().catch(() => ({}));
-  const title = String(body.title || "")
-    .trim()
-    .slice(0, 120);
-  const message = String(body.message || "")
-    .trim()
-    .slice(0, 600);
+  const title = String(body.title || "").trim();
+  const message = String(body.message || "").trim();
+  if (title.length > 120 || message.length > 600)
+    return bad(c, "Use up to 120 characters for the title and 600 for the message.");
   const severity = ["info", "warning", "storm"].includes(body.severity) ? body.severity : "info";
   if (!title || !message) return bad(c, "Title and message are required");
-  const city = body.city ? String(body.city) : null;
+  const city = body.city ? String(body.city).trim() : null;
+  if (body.email !== undefined && typeof body.email !== "boolean")
+    return bad(c, "Select a valid email delivery setting.");
   if (city && (!Object.hasOwn(PLACE_COPY, city) || cityForPlace(city) !== city))
     return bad(c, "Choose a service area.");
   if (body.email && (!mailEnabled || city))

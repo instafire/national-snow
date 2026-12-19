@@ -13,7 +13,7 @@
  */
 
 /** Primary brand blue. Buttons, links, active states, plow-route accents. */
-export const ICE = "#2f78d4";
+export const ICE = "#1b5eac";
 /** Deep blue used for body copy on paper and for dark card fills. */
 export const INK = "#1a2740";
 /** Near-black navy. Page-dark sections, headers, footers. */
@@ -25,13 +25,13 @@ export const CREAM = "#fdfaf3";
 /** Amber highlight — CTAs on photography, the "yard" marker, hand-drawn accents. */
 export const TUNGSTEN = "#d4a04a";
 /** Darker tungsten that clears WCAG AA as text on light backgrounds. */
-export const TUNGSTEN_DEEP = "#a4761f";
+export const TUNGSTEN_DEEP = "#825807";
 /** Pale ice used for hairlines and quiet fills on dark sections. */
 export const FROST = "#bfe0ff";
 
 /** Semantic colours shared by both the marketing site and the portal. */
 export const SUCCESS = "#1b7a3d";
-export const WARNING = "#a4761f";
+export const WARNING = "#825807";
 export const DANGER = "#b3261e";
 export const MUTED = "#6b6255";
 

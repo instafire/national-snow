@@ -304,6 +304,7 @@ const serviceImages = [
 ];
 function Services() {
   const [active, setActive] = useState(0);
+  const [expanded, setExpanded] = useState(true);
   const services = Object.values(SERVICE_CATALOG);
   const service = services[active];
   return (
@@ -321,12 +322,18 @@ function Services() {
         <div className="service-picker">
           {services.map((s, i) => (
             <div key={s.name}>
-              <button aria-expanded={active === i} onClick={() => setActive(i)}>
+              <button
+                aria-expanded={expanded && active === i}
+                onClick={() => {
+                  setExpanded(i !== active || !expanded);
+                  setActive(i);
+                }}
+              >
                 <s.icon size={23} />
                 {s.name}
-                <span className="ml-auto">{active === i ? <Minus /> : <Plus />}</span>
+                <span className="ml-auto">{expanded && active === i ? <Minus /> : <Plus />}</span>
               </button>
-              {active === i && (
+              {expanded && active === i && (
                 <div className="service-detail">
                   <p>{s.blurb}</p>
                   <button className="inline-action" onClick={() => openQuote("services", { service: s.quote })}>

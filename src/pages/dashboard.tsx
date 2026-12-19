@@ -73,11 +73,11 @@ function statusStyle(status: Visit["status"]) {
     case "cancelled":
       return { bg: "#fff0f0", fg: "#992422", label: "Cancelled" };
     case "cleared":
-      return { bg: "#e8f5e9", fg: "#1b7a3d", label: "Cleared" };
+      return { bg: "#e8f5e9", fg: "#14612c", label: "Cleared" };
     case "en_route":
       return { bg: "#e3f0ff", fg: ICE, label: "Crew en route" };
     case "scheduled":
-      return { bg: "#fff6e0", fg: "#b07c00", label: "Scheduled" };
+      return { bg: "#fff6e0", fg: "#825500", label: "Scheduled" };
     default:
       return { bg: "#f0ede6", fg: "#6b6255", label: "Requested" };
   }
@@ -332,6 +332,7 @@ export default function Dashboard() {
 
   return (
     <main className="portal min-h-screen bg-[#f4efe4] text-neutral-900">
+      {tab !== "overview" && <h1 className="sr-only">{TABS.find((t) => t.id === tab)?.label}</h1>}
       {/* top bar */}
       <header className="sticky top-0 z-40 border-b border-black/5 bg-[#0d1726] text-white backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
@@ -345,7 +346,7 @@ export default function Dashboard() {
             <span className="hidden text-sm text-white/75 sm:block">{user.email}</span>
             <button
               onClick={async () => {
-                if (await logout()) window.location.href = "/";
+                if (await logout()) window.location.replace("/");
               }}
               className="font-mono2 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-[11px] uppercase tracking-[0.16em] text-neutral-600 ring-1 ring-black/10 hover:text-neutral-900"
             >
@@ -362,7 +363,10 @@ export default function Dashboard() {
             <button
               key={t.id}
               aria-current={tab === t.id ? "page" : undefined}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                reload();
+              }}
               className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition ${
                 tab === t.id ? "text-white shadow" : "text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
               }`}
@@ -563,7 +567,7 @@ export default function Dashboard() {
                         <p className="mt-1 text-sm text-neutral-500">
                           {data.contract.plan} · {data.contract.season}
                         </p>
-                        <p className="mt-1 text-sm font-semibold text-emerald-600">{data.contract.status}</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-700">{data.contract.status}</p>
                       </>
                     ) : (
                       <p className="mt-1 text-sm text-neutral-500">
@@ -610,7 +614,9 @@ export default function Dashboard() {
                       data?.contract?.status === "active"
                         ? [`${data.contract.trigger_cm} cm trigger`, Snowflake]
                         : null,
-                      data?.contract ? [`Under ${data.contract.response_hrs}h response`, Zap] : null,
+                      data?.contract?.status === "active"
+                        ? [`Under ${data.contract.response_hrs}h response`, Zap]
+                        : null,
                       ["GTA-wide fleet", Truck],
                     ].filter(Boolean) as [string, any][]
                   ).map(([label, Icon]) => (
@@ -664,7 +670,7 @@ export default function Dashboard() {
                     ) : (
                       <p className="mt-3 text-sm text-neutral-500">
                         Nothing dispatched at this moment.
-                        {data?.contract
+                        {data?.contract?.status === "active"
                           ? ` When snow reaches your ${data.contract.trigger_cm} cm trigger, a crew is dispatched and this card shows their status and latest update.`
                           : " Once your seasonal agreement is active, dispatched crews show up here."}
                       </p>
@@ -721,7 +727,7 @@ export default function Dashboard() {
                   {data?.visits.map((v, i) => (
                     <motion.div
                       key={v.id}
-                      initial={{ opacity: 0, y: 14 }}
+                      initial={{ y: 14 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: Math.min(i, 5) * 0.05 }}
                       className="overflow-hidden rounded-2xl bg-white ring-1 ring-black/5"
@@ -808,7 +814,8 @@ export default function Dashboard() {
                       <div className="mt-8 flex items-end justify-between border-t border-dashed border-neutral-300 pt-6">
                         <p className="font-display">National Snow Removal</p>
                         <span className="font-mono2 flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-700 ring-1 ring-emerald-200">
-                          <CheckCircle2 className="size-3.5" /> {data.contract.status}
+                          {data.contract.status === "active" && <CheckCircle2 className="size-3.5" />}{" "}
+                          {data.contract.status}
                         </span>
                       </div>
                     </>
@@ -905,7 +912,7 @@ export default function Dashboard() {
                             setRequestError(errorMessage(err));
                           }
                         }}
-                        aria-label={"Stop watching " + city}
+                        aria-label={city + " × Stop watching"}
                       >
                         {city} ×
                       </button>

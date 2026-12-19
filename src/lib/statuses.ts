@@ -22,8 +22,8 @@ export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 
 /** Badge fill per quote status. Cool tones for open stages, green won, stone lost. */
 export const QUOTE_STATUS_COLORS: Record<QuoteStatus, string> = {
-  new: "#2f78d4",
-  contacted: "#a4761f",
+  new: "#1b5eac",
+  contacted: "#825807",
   quoted: "#0e7c86",
   won: "#1b7a3d",
   lost: "#6b6255",
@@ -31,15 +31,15 @@ export const QUOTE_STATUS_COLORS: Record<QuoteStatus, string> = {
 
 export const JOB_STATUS_COLORS: Record<JobStatus, string> = {
   requested: "#6b6255",
-  scheduled: "#a4761f",
-  en_route: "#2f78d4",
+  scheduled: "#825807",
+  en_route: "#1b5eac",
   cleared: "#1b7a3d",
   cancelled: "#a32b32",
 };
 
 export const CONTRACT_STATUS_COLORS: Record<ContractStatus, string> = {
   active: "#1b7a3d",
-  pending: "#a4761f",
+  pending: "#825807",
   paused: "#0e7c86",
   ended: "#6b6255",
 };

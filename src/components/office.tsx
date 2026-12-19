@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Search, Download, Trash2 } from "lucide-react";
 import { fmtDate, localTime } from "@/lib/dates";
 import { api, useLoader, errorMessage } from "@/lib/api";
@@ -139,7 +139,7 @@ export function QuoteForm({
         className="mt-3 grid gap-3 sm:grid-cols-[1fr_2fr]"
         onSubmit={(e) => {
           const data = values(e);
-          onSave({ price_cents: cents(data.price), admin_notes: data.notes, status: q.status });
+          onSave({ price_cents: cents(data.price), admin_notes: data.notes });
         }}
       >
         <Input type="number" label="Quoted price ($ CAD)" name="price" value={price(q.price_cents)} />
@@ -192,7 +192,8 @@ export function JobForm({ job, onSave, busy }: EditProps & { job: Job }) {
           onSave({
             ...data,
             scheduled_for: data.scheduled_for || null,
-            status: job.status === "requested" && data.scheduled_for ? "scheduled" : job.status,
+            expected_status: job.status,
+            status: job.status === "requested" && data.scheduled_for ? "scheduled" : undefined,
           });
         }}
       >
@@ -285,6 +286,12 @@ export function Subscribers() {
     queue: { pending: number; failed: number };
     mailEnabled: boolean;
   }>("/api/admin/subscribers");
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) reload();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [reload]);
   const [failure, setFailure] = useState("");
   const [search, setSearch] = useState("");
   const rows = data?.subscribers.filter((s) => s.email.includes(search.trim().toLowerCase())) || [];

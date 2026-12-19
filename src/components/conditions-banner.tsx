@@ -74,7 +74,7 @@ export default function ConditionsBanner() {
               >
                 Lock in {region.seasonLabel}
               </button>
-              <span className="font-mono2 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-neutral-400">
+              <span className="font-mono2 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-slate-600">
                 <Clock className="size-3" />
                 Updated {timeAgo(data.updatedAt)} ·{" "}
                 <a className="underline" href="https://open-meteo.com/">
@@ -112,19 +112,24 @@ export default function ConditionsBanner() {
               },
             ].map(({ icon: Icon, label, value, sub }) => (
               <div key={label} className="rounded-2xl border border-neutral-200/80 bg-[#f4efe4] p-3.5">
-                <Icon className="size-4" style={{ color: ICE }} />
-                <dt className="font-mono2 mt-2.5 text-[9px] uppercase tracking-[0.16em] text-neutral-400">
+                <dt className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-slate-600">
+                  <Icon className="mb-2.5 size-4" style={{ color: ICE }} />
                   {label}
                 </dt>
                 <dd className="font-display mt-0.5 text-xl leading-none text-neutral-900">{value}</dd>
-                <p className="font-ui mt-1 text-[10px] text-neutral-400">{sub}</p>
+                <dd className="font-ui mt-1 text-[11px] text-slate-600">{sub}</dd>
               </div>
             ))}
           </dl>
         </div>
 
         {/* per-city rail — the actual live feed, one chip per coverage city */}
-        <div className="mt-8 -mx-6 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          role="region"
+          aria-label="Forecast by city"
+          tabIndex={0}
+          className="mt-8 -mx-6 overflow-x-auto px-6 pb-2 [scrollbar-width:thin]"
+        >
           <ul className="flex w-max items-stretch gap-2">
             {cities.map((c, i) => (
               <motion.li
@@ -143,9 +148,9 @@ export default function ConditionsBanner() {
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5">
                   <span className="font-display text-lg leading-none text-neutral-900">{c.tempC}°</span>
-                  <span className="font-ui text-[10px] text-neutral-400">{c.condition}</span>
+                  <span className="font-ui text-[10px] text-slate-600">{c.condition}</span>
                 </div>
-                <p className="font-ui mt-1.5 text-[10px] text-neutral-400">
+                <p className="font-ui mt-1.5 text-[10px] text-slate-600">
                   {c.snowNext24Cm > 0 ? `${c.snowNext24Cm} cm next 24h` : "no snow forecast"}
                 </p>
               </motion.li>

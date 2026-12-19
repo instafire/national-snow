@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Customer, Job } from "@/pages/admin";
-import { localTime } from "@/lib/dates";
+import { localTime, serviceStatus } from "@/lib/dates";
 import { api, errorMessage } from "@/lib/api";
 import { field } from "./office";
 
@@ -25,17 +25,12 @@ export function StormRun({
     c.properties.map((p) => ({
       ...p,
       name: c.name,
-      contract: c.contracts.find((k) => k.property_id === p.id && k.status === "active"),
+      contract: c.contracts.find((k) => k.property_id === p.id && day && serviceStatus(k, day) === "active"),
     })),
   );
   const eligible = sites.filter(
     ({ city: area, contract: k }) =>
-      city === area &&
-      day &&
-      k &&
-      k.trigger_cm <= Number(depth) &&
-      (!k.start_date || k.start_date <= day) &&
-      (!k.end_date || k.end_date >= day),
+      city.toLowerCase() === area.toLowerCase() && day && k && k.trigger_cm <= Number(depth),
   );
   const selected = eligible.filter((p) => !skip.includes(p.id));
   async function schedule() {
@@ -86,7 +81,7 @@ export function StormRun({
             }}
           >
             <option value="">Choose a city</option>
-            {Array.from(new Set(sites.map((p) => p.city)))
+            {Array.from(new Map(sites.map((p) => [p.city.toLowerCase(), p.city])).values())
               .sort()
               .map((s) => (
                 <option key={s}>{s}</option>

@@ -307,7 +307,8 @@ html {
 }
 
 .portal {font-family:"Onest Variable",sans-serif;background-color:#eef3f8;overflow-wrap:anywhere;color-scheme:light}
-.portal .text-neutral-400{color:#586b80}
+.portal .text-neutral-400,.portal .text-neutral-500{color:#4d6073}
+.portal header span:not(.font-mono2){max-width:38vw;overflow:hidden;text-overflow:ellipsis}
 .portal nav{scrollbar-width:thin}
 .portal :where(input,select,textarea,form,div,label){min-width:0}
 .portal :is(input,select,textarea):focus-visible{outline:2px solid #2f78d4;outline-offset:2px}

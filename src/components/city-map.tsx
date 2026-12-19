@@ -65,11 +65,13 @@ function CityMapChip({ label }: { label: CityMapLabel }) {
 function Hotspot({
   spot,
   index,
+  compact,
   reduced,
   onOpen,
 }: {
   spot: CityHotspot;
   index: number;
+  compact: boolean;
   reduced: boolean;
   onOpen: () => void;
 }) {
@@ -94,12 +96,11 @@ function Hotspot({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${info.name} at ${spot.building}`}
         className={`group absolute flex -translate-y-1/2 items-center gap-2 ${
           flip ? "right-0 flex-row-reverse" : "left-0"
         }`}
       >
-        <span className="relative flex size-7 shrink-0 items-center justify-center">
+        <span className="relative flex size-10 shrink-0 items-center justify-center">
           {!reduced && (
             <span
               className="absolute inset-0 animate-ping rounded-full opacity-60"
@@ -113,7 +114,16 @@ function Hotspot({
             <Icon className="size-3.5" strokeWidth={2.4} />
           </span>
         </span>
-        <span className="glass-dark-strong hidden flex-col items-start whitespace-nowrap rounded-lg px-2.5 py-1 text-left shadow-lg sm:flex">
+        <span className={compact ? "sr-only" : "hidden"}>
+          {spot.building} {info.name}
+        </span>
+        <span
+          className={
+            compact
+              ? "hidden"
+              : "glass-dark-strong flex flex-col items-start whitespace-nowrap rounded-lg px-2.5 py-1 text-left shadow-lg"
+          }
+        >
           {/*
             text-white/80, not /60: glass-dark-strong is only 62% opaque, so on the bright snowy
             plates underneath it the building name was washing out to roughly 3:1 — and it's
@@ -122,7 +132,13 @@ function Hotspot({
           <span className="font-mono2 text-[9px] uppercase tracking-[0.16em] text-white/80">{spot.building}</span>
           <span className="text-[11px] font-medium leading-tight text-white">{info.name}</span>
         </span>
-        <span className="flex size-5 items-center justify-center rounded-full bg-white/90 text-[oklch(0.26_0.04_250)] shadow-md sm:hidden">
+        <span
+          className={
+            compact
+              ? "absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-white text-slate-900 shadow-md"
+              : "hidden"
+          }
+        >
           <Plus className="size-3" />
         </span>
       </button>
@@ -244,8 +260,9 @@ export default function CityScene({
     if (!el) return;
     const measure = () => {
       const padX = 16;
-      const padT = 108;
-      const padB = 96;
+      const short = el.clientHeight <= 500;
+      const padT = short ? 60 : el.clientWidth < 640 ? 114 : 135;
+      const padB = short ? 80 : el.clientWidth < 640 ? Math.min(238, el.clientHeight * 0.38 + 20) : 140;
       const vw = el.clientWidth;
       const availW = Math.max(160, vw - padX * 2);
       const availH = Math.max(120, el.clientHeight - padT - padB);
@@ -257,7 +274,7 @@ export default function CityScene({
       }
       // Phones: a width-fitted plate is a thin strip. Grow it to a readable
       // height and pan sideways so pins stay usable.
-      const minH = Math.min(availH, Math.max(260, el.clientHeight * 0.4));
+      const minH = Math.min(availH, Math.max(255, el.clientHeight * 0.4));
       if (h < minH) {
         h = minH;
         w = h * PLATE_AR;
@@ -305,7 +322,7 @@ export default function CityScene({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0.15 : 0.28 }}
-      className="fixed inset-0 z-[80] bg-[#1c2838]"
+      className="city-scene fixed inset-0 z-[80] bg-[#1c2838]"
       ref={scene}
       role="dialog"
       aria-modal="true"
@@ -353,31 +370,33 @@ export default function CityScene({
               draggable={false}
             />
 
-            {map.labels.map((l, i) => (
-              <div
-                key={l.text}
-                className="absolute z-10 whitespace-nowrap"
-                style={{
-                  left: `${l.x}%`,
-                  top: `${l.y}%`,
-                  transform: `translate(${l.x > 78 ? "-100%" : l.x < 14 ? "0%" : "-50%"}, -50%)`,
-                }}
-              >
-                <motion.div
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                  animate={reduced ? { opacity: 0.9 } : { opacity: 0.9, y: 0 }}
-                  transition={{ delay: reduced ? 0.1 : 0.4 + i * 0.06, duration: 0.35 }}
+            {rect.w >= 620 &&
+              map.labels.map((l, i) => (
+                <div
+                  key={l.text}
+                  className="absolute z-10 whitespace-nowrap"
+                  style={{
+                    left: `${l.x}%`,
+                    top: `${l.y}%`,
+                    transform: `translate(${l.x > 78 ? "-100%" : l.x < 14 ? "0%" : "-50%"}, -50%)`,
+                  }}
                 >
-                  <CityMapChip label={l} />
-                </motion.div>
-              </div>
-            ))}
+                  <motion.div
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                    animate={reduced ? { opacity: 0.9 } : { opacity: 0.9, y: 0 }}
+                    transition={{ delay: reduced ? 0.1 : 0.4 + i * 0.06, duration: 0.35 }}
+                  >
+                    <CityMapChip label={l} />
+                  </motion.div>
+                </div>
+              ))}
 
             {map.hotspots.map((spot, i) => (
               <Hotspot
                 key={`${spot.service}-${spot.building}`}
                 spot={spot}
                 index={i}
+                compact={rect.w < 1000}
                 reduced={reduced}
                 onOpen={() => setOpenSpot(spot)}
               />
@@ -390,7 +409,7 @@ export default function CityScene({
         initial={{ opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: reduced ? 0.05 : 0.3, duration: 0.4 }}
-        className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-4 sm:p-6"
+        className="map-heading pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-4 sm:p-6"
       >
         <div className="glass-dark pointer-events-auto max-w-sm rounded-[1.6rem] px-5 py-4 shadow-2xl">
           <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-white/70">{map.region}</p>
@@ -400,7 +419,9 @@ export default function CityScene({
           >
             {city}
           </h2>
-          <p className="font-hand mt-1 text-xl text-white/75">what we clear here ↴</p>
+          <p className="font-hand mt-1 text-xl text-white/75">
+            {rect.left === 0 ? "Swipe to explore →" : "what we clear here ↴"}
+          </p>
         </div>
         <button
           type="button"
@@ -417,7 +438,7 @@ export default function CityScene({
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: reduced ? 0.05 : 0.45, duration: 0.4 }}
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-30 p-4"
+          className="map-bottom pointer-events-none absolute inset-x-0 bottom-0 z-30 p-4"
         >
           <div className="glass-dark-snow pointer-events-auto mx-auto w-full max-w-4xl max-h-[38dvh] overflow-y-auto rounded-[1.4rem] px-4 py-3 shadow-2xl">
             {children}

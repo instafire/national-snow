@@ -84,6 +84,7 @@ export default function QuoteDialog() {
   const [done, setDone] = useState<{ id: number; low: number; high: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const sending = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const [propertyType, setPropertyType] = useState<PropertyType>("residential");
@@ -163,7 +164,7 @@ export default function QuoteDialog() {
     (first ?? panel)?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !sending.current) {
         setOpen(false);
         return;
       }
@@ -235,11 +236,13 @@ export default function QuoteDialog() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || step !== 2) return;
+    if (sending.current || step !== 2) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/quotes", {
+        signal: AbortSignal.timeout(20000),
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
@@ -264,8 +267,17 @@ export default function QuoteDialog() {
         high: data.estimate?.high ?? estimate?.high ?? 0,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(
+        err instanceof TypeError ||
+          err instanceof SyntaxError ||
+          (err instanceof DOMException && err.name === "TimeoutError")
+          ? "We couldn’t confirm your request. Check your connection or call our office."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong",
+      );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -295,6 +307,7 @@ export default function QuoteDialog() {
             className="bg-[#f4f8fc] relative z-10 max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[28px] shadow-2xl sm:rounded-[28px]"
           >
             <button
+              disabled={busy}
               onClick={() => setOpen(false)}
               aria-label="Close"
               className="absolute right-4 top-4 z-10 flex size-9 items-center justify-center rounded-full bg-neutral-900/5 text-neutral-500 transition-colors hover:bg-neutral-900/10 hover:text-neutral-900"
@@ -538,6 +551,8 @@ export default function QuoteDialog() {
                   <div className="mt-7 flex flex-col gap-3">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <input
+                        maxLength={120}
+                        autoComplete="name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         aria-label="Full name"
@@ -547,6 +562,8 @@ export default function QuoteDialog() {
                       />
                       <input
                         type="tel"
+                        maxLength={40}
+                        autoComplete="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         aria-label="Phone"
@@ -556,6 +573,8 @@ export default function QuoteDialog() {
                     </div>
                     <input
                       type="email"
+                      maxLength={254}
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       aria-label="Email"
@@ -565,6 +584,8 @@ export default function QuoteDialog() {
                     />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.6fr_1fr]">
                       <input
+                        maxLength={200}
+                        autoComplete="street-address"
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                         aria-label="Street address"
@@ -572,6 +593,8 @@ export default function QuoteDialog() {
                         className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                       <input
+                        maxLength={80}
+                        autoComplete="address-level2"
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
                         aria-label="City"
@@ -619,6 +642,7 @@ export default function QuoteDialog() {
                     <div className="mt-1 flex items-center gap-3">
                       <button
                         type="button"
+                        disabled={busy}
                         onClick={() => setStep(1)}
                         className="font-ui rounded-full border border-neutral-300 bg-white px-5 py-3.5 text-sm font-medium text-neutral-700"
                       >

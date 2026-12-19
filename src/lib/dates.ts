@@ -63,3 +63,14 @@ export function scheduleUtc(wall: string) {
 export function todayInToronto() {
   return localTime(new Date().toISOString()).slice(0, 10);
 }
+
+// Preserve the office's chosen status and distinguish coverage outside the signed dates.
+export function serviceStatus(
+  contract: { status: string; start_date: string | null; end_date: string | null },
+  day = todayInToronto(),
+) {
+  if (contract.status !== "active") return contract.status;
+  if (contract.start_date && contract.start_date > day) return "upcoming";
+  if (contract.end_date && contract.end_date < day) return "expired";
+  return "active";
+}

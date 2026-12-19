@@ -39,6 +39,17 @@ export function errorMessage(err: unknown): string {
   return "Something went wrong.";
 }
 
+// Only a change signal is shared across tabs. Credentials remain in the HTTP-only cookie.
+const changeKey = "national-snow.session-change";
+const privateView = () => /^\/(admin|dashboard)\/?$/.test(location.pathname);
+
+function leaveSession() {
+  if (privateView()) {
+    document.getElementById("root")?.setAttribute("hidden", "");
+    location.replace("/login");
+  }
+}
+
 export async function api<T = any>(
   path: string,
   opts?: { method?: string; body?: unknown; signal?: AbortSignal },
@@ -53,7 +64,16 @@ export async function api<T = any>(
     credentials: "same-origin",
     signal: opts?.signal,
   });
-  const data = await res.json().catch(() => ({}));
+  if ((res.status === 401 || res.status === 403) && privateView()) leaveSession();
+  const data = await res.json().catch(() => null);
+  if (data === null) throw new ApiError("Could not read the response. Try again.", 502, path);
+  if (res.ok && ["/api/auth/signup", "/api/auth/logout", "/api/auth/login", "/api/auth/reset"].includes(path)) {
+    try {
+      localStorage.setItem(changeKey, crypto.randomUUID());
+    } catch {
+      /* Re-check when a tab resumes if storage is disabled. */
+    }
+  }
   if (!res.ok) {
     throw new ApiError((data as any).error || `Request failed (${res.status})`, res.status, path);
   }
@@ -103,6 +123,7 @@ export function useLoader<T>(path: string | null): Loader<T> {
       })
       .catch((err) => {
         if (!live || ac.signal.aborted) return;
+        if (err instanceof ApiError && err.isAuth) setData(null);
         setError(errorMessage(err));
       })
       .finally(() => {
@@ -141,6 +162,34 @@ export function useSession() {
     refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key !== changeKey) return;
+      if (privateView()) leaveSession();
+      else void refresh();
+    };
+    const resume = async () => {
+      if (document.hidden || !privateView() || !user) return;
+      try {
+        const result = await api<{ user: SessionUser | null }>("/api/auth/me");
+        if (result.user?.id !== user.id || result.user.role !== user.role) leaveSession();
+      } catch {
+        /* A connection failure leaves the retry controls available. */
+      }
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) void resume();
+    };
+    window.addEventListener("storage", changed);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("storage", changed);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [user, refresh]);
+
   const logout = useCallback(async () => {
     try {
       await api("/api/auth/logout", { method: "POST" });
@@ -148,7 +197,9 @@ export function useSession() {
       window.alert("Sign out failed. Check your connection and try again.");
       return false;
     }
-    setUser(null);
+    // Private pages navigate to the homepage on explicit sign-out. Setting user
+    // to null here would race their expired-session redirect to /login.
+    if (!privateView()) setUser(null);
     return true;
   }, []);
 

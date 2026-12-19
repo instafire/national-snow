@@ -928,3 +928,37 @@ footer em {
 html:has([aria-modal="true"]) {
   overflow: hidden;
 }
+
+/* Leave room for tappable service markers on a landscape phone. */
+@media (max-height: 500px) {
+  .city-scene .map-heading,
+  .city-scene .map-bottom {
+    padding: 8px 12px;
+  }
+  .city-scene .map-heading > div {
+    padding: 8px 16px;
+  }
+  .city-scene .map-heading p,
+  .city-scene .city-panel > p {
+    display: none;
+  }
+  .city-scene .map-heading h2 {
+    font-size: 23px;
+  }
+  .city-scene .city-panel {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-evenly;
+  }
+  .city-scene .map-bottom > div {
+    padding: 6px 10px;
+  }
+  .city-scene .city-panel > div:first-of-type:not(:last-child) {
+    padding: 3px 12px;
+  }
+}
+@media (max-height: 500px) and (max-width: 550px) {
+  .city-scene .city-panel > div:first-of-type:not(:last-child) {
+    display: none;
+  }
+}

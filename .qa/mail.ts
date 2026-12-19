@@ -78,7 +78,21 @@ try {
   assert.ok(messages.some((m) => m.includes("/unsubscribe?token")));
   assert.ok(messages.some((m) => m.includes("/reset-password?token")));
   assert.ok(messages.some((m) => m.includes("/admin")));
-  console.log("SMTP passed, 3 messages captured locally. Storm, reset and office notifications verified.");
+  const link = messages.join(" ").match(/unsubscribe\?token=([0-9a-f-]+)/i);
+  assert.ok(link);
+  await request(
+    "/admin/alerts",
+    { title: "Withdraw", message: "Unsubscribe before delivery", email: true },
+    cookie,
+  );
+  await request("/site/unsubscribe", { token: link[1] });
+  await drainOutbox();
+  assert.equal(messages.length, 3);
+  const result = await api.request("/admin/subscribers", { headers: { cookie } });
+  const stats = (await result.json()) as { subscribers: unknown[]; queue: { pending: number } };
+  assert.equal(stats.subscribers.length, 0);
+  assert.equal(stats.queue.pending, 0);
+  console.log("SMTP passed. Three local messages captured and pending mail removed on unsubscribe.");
 } finally {
   server.close();
 }

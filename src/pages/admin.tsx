@@ -1,3 +1,4 @@
+import { serviceStatus } from "@/lib/dates";
 import { useEffect, useState, useRef } from "react";
 import {
   AlertTriangle,
@@ -331,6 +332,7 @@ export default function Admin() {
   const jobsL = useLoader<{ jobs: Job[] }>(gate("/api/admin/jobs"));
   const alertsL = useLoader<{ alerts: AlertItem[] }>(gate("/api/admin/alerts"));
 
+  const [listVersion, refreshList] = useState(0);
   const [quoteSearch, setQuoteSearch] = useState("");
   const [quoteFilter, setQuoteFilter] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
@@ -358,6 +360,7 @@ export default function Admin() {
     scheduled_for: "",
   });
   const [alertForm, setAlertForm] = useState({ city: "", email: false, title: "", message: "", severity: "info" });
+  const [closingStatus, setClosingStatus] = useState<JobStatus>("requested");
   const [closingJob, setClosingJob] = useState<number | null>(null);
   const [closeout, setCloseout] = useState({ photo: "", note: "" });
   const [busy, setBusy] = useState(false);
@@ -396,11 +399,13 @@ export default function Admin() {
         loadOverview();
         loadJobs();
         loadQuotes();
+        loadCustomers();
+        loadAlerts();
       }
     };
     const interval = setInterval(refresh, 30000);
     return () => clearInterval(interval);
-  }, [isAdmin, loadJobs, loadQuotes, loadOverview]);
+  }, [isAdmin, loadJobs, loadQuotes, loadOverview, loadCustomers, loadAlerts]);
 
   useEffect(() => {
     if (handoff) document.getElementById("handoff-url")?.scrollIntoView({ block: "center" });
@@ -580,6 +585,7 @@ export default function Admin() {
     if (existing) {
       void openCustomer(existing.id);
     } else {
+      currentCustomer.current = null;
       setSelectedCustomer(null);
       setNewCustomer({
         ...BLANK_CUSTOMER,
@@ -607,6 +613,9 @@ export default function Admin() {
         },
       });
       setJobForm({ ...jobForm, property_id: "", notes: "", scheduled_for: "" });
+      setDay("");
+      setJobSearch("");
+      setJobFilter("");
       loadJobs();
       loadOverview();
     }, "Job created");
@@ -624,7 +633,10 @@ export default function Admin() {
     )
       return;
     await write(async () => {
-      await api(`/api/admin/jobs/${id}`, { method: "PATCH", body: { status, ...extra } });
+      await api(`/api/admin/jobs/${id}`, {
+        method: "PATCH",
+        body: { status, expected_status: jobs?.find((j) => j.id === id)?.status, ...extra },
+      });
       setClosingJob(null);
       loadJobs();
       loadOverview();
@@ -642,6 +654,7 @@ export default function Admin() {
         method: "PATCH",
         body: {
           status: "cleared",
+          expected_status: closingStatus,
           photo: file ? await encodePhoto(file) : closeout.photo ? undefined : null,
           gps_note: closeout.note.trim() || null,
         },
@@ -649,13 +662,17 @@ export default function Admin() {
       loadJobs();
       loadOverview();
       setClosingJob(null);
+      setFile(null);
       setCloseout({ photo: "", note: "" });
     }, "Visit closed out");
   }
 
   async function postAlert(e: React.FormEvent) {
     e.preventDefault();
-    if (!alertForm.title.trim() || !alertForm.message.trim()) return;
+    if (!alertForm.title.trim() || !alertForm.message.trim()) {
+      setToast({ kind: "error", text: "Enter a title and message." });
+      return;
+    }
     if (
       alertForm.email &&
       !confirm("Send this regional alert to all storm email subscribers and post it to the portal?")
@@ -698,7 +715,7 @@ export default function Admin() {
             </span>
             <button
               onClick={async () => {
-                if (await logout()) window.location.href = "/";
+                if (await logout()) window.location.replace("/");
               }}
               className="font-mono2 flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-2 text-[11px] uppercase tracking-[0.16em] text-white/80 ring-1 ring-white/15 hover:bg-white/15"
             >
@@ -736,7 +753,18 @@ export default function Admin() {
               aria-current={tab === t.id ? "page" : undefined}
               onClick={() => {
                 setTab(t.id);
+                if (t.id === "customers" || t.id === "jobs" || t.id === "quotes") loadCustomers();
+                if (t.id === "customers" && currentCustomer.current)
+                  void refreshCustomer(currentCustomer.current).catch(() =>
+                    setToast({ kind: "error", text: "Could not refresh this customer. Select them again." }),
+                  );
+                if (t.id === "subscribers" && tab === t.id) refreshList((n) => n + 1);
+                if (t.id === "overview") loadOverview();
+                if (t.id === "quotes") loadQuotes();
+                if (t.id === "alerts") loadAlerts();
                 if (t.id === "jobs") {
+                  loadJobs();
+                  setJobSearch("");
                   setDay("");
                   setJobFilter("");
                 }
@@ -771,7 +799,7 @@ export default function Admin() {
           </div>
         )}
 
-        {tab === "subscribers" && <Subscribers />}
+        {tab === "subscribers" && <Subscribers key={listVersion} />}
         {tab === "overview" && (
           <LoadState
             loading={overviewL.loading}
@@ -1439,10 +1467,13 @@ export default function Admin() {
                         <span
                           className="font-mono2 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
                           style={{
-                            background: isContractStatus(k.status) ? CONTRACT_STATUS_COLORS[k.status] : "#6b6255",
+                            background:
+                              isContractStatus(k.status) && serviceStatus(k) === k.status
+                                ? CONTRACT_STATUS_COLORS[k.status]
+                                : "#6b6255",
                           }}
                         >
-                          {k.status}
+                          {serviceStatus(k)}
                         </span>
                       </div>
                       <ContractForm
@@ -1479,29 +1510,17 @@ export default function Admin() {
                             required
                           >
                             <option value="">Select a property…</option>
-                            {/*
-                              Only this customer's properties, and a property that already has a
-                              live contract is shown but not selectable — the server rejects a
-                              second active one, and a disabled option with the reason on it beats
-                              an error toast after the form is filled in.
-                            */}
-                            {selectedCustomer.properties.map((p) => {
-                              const taken = selectedCustomer.contracts.some(
-                                (k) => k.status === "active" && k.property_id === p.id,
-                              );
-                              return (
-                                <option
-                                  key={p.id}
-                                  value={p.id}
-                                  disabled={taken && newContract.status === "active"}
-                                >
-                                  {p.label} — {p.address}, {p.city}
-                                  {taken ? " (already under contract)" : ""}
-                                </option>
-                              );
-                            })}
+                            {selectedCustomer.properties.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.label} — {p.address}, {p.city}
+                              </option>
+                            ))}
                           </select>
                         </Field>
+                        <p className="text-sm text-neutral-600">
+                          For a renewal, start after the previous term ends. Use pending for an unconfirmed
+                          agreement.
+                        </p>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Field label="Plan">
                             <input
@@ -1808,6 +1827,7 @@ export default function Admin() {
                               onClick={() =>
                                 s === "cleared"
                                   ? (setClosingJob(j.id),
+                                    setClosingStatus(j.status),
                                     setFile(null),
                                     // Only carry over existing proof when re-editing an already
                                     // cleared job. On an en-route job `gps_note` holds the crew's
@@ -1850,7 +1870,7 @@ export default function Admin() {
                             )}
                             <div className="min-w-0">
                               <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">
-                                Proof of service
+                                {j.status === "cleared" ? "Proof of service" : "Crew update"}
                               </p>
                               <p className="text-sm text-neutral-600">
                                 {j.gps_note || "Photo attached, no location note."}
@@ -1887,6 +1907,7 @@ export default function Admin() {
                             <Field label="Location note (optional)">
                               <input
                                 className={inputCls}
+                                maxLength={200}
                                 value={closeout.note}
                                 onChange={(e) => setCloseout((c) => ({ ...c, note: e.target.value }))}
                                 placeholder="e.g. Crew GPS ping 06:12, driveway + walkway"
@@ -1963,6 +1984,7 @@ export default function Admin() {
               <Field label="Title">
                 <input
                   className={inputCls}
+                  maxLength={120}
                   value={alertForm.title}
                   onChange={(e) => setAlertForm({ ...alertForm, title: e.target.value })}
                   placeholder="Snowfall warning — Thu overnight"
@@ -1972,6 +1994,7 @@ export default function Admin() {
               <Field label="Message">
                 <textarea
                   className={`${inputCls} min-h-28`}
+                  maxLength={600}
                   value={alertForm.message}
                   onChange={(e) => setAlertForm({ ...alertForm, message: e.target.value })}
                   placeholder="12–15 cm expected…"
@@ -2048,6 +2071,7 @@ export default function Admin() {
                                   }, "Alert deleted")
                                 }
                                 className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500"
+                                aria-label={"Delete alert " + a.title}
                                 title="Delete alert"
                               >
                                 <Trash2 className="size-4" />

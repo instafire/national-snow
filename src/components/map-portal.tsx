@@ -275,6 +275,9 @@ function YardSheet({
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  aria-label="Full name"
+                  autoComplete="name"
+                  maxLength={120}
                   placeholder="Full name"
                   className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
                   required
@@ -287,6 +290,8 @@ function YardSheet({
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                aria-label="Email"
+                autoComplete="email"
                 placeholder="you@example.com"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
                 required
@@ -299,6 +304,10 @@ function YardSheet({
                   <input
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                    aria-label="Phone"
+                    autoComplete="tel"
+                    type="tel"
+                    maxLength={40}
                     placeholder="Phone (optional)"
                     className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
                   />
@@ -308,6 +317,10 @@ function YardSheet({
                   <input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
+                    aria-label="Street address"
+                    autoComplete="street-address"
+                    required={!!city.trim()}
+                    maxLength={200}
                     placeholder="Street address (optional)"
                     className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
                   />
@@ -317,6 +330,10 @@ function YardSheet({
                   <input
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
+                    aria-label="City"
+                    autoComplete="address-level2"
+                    required={!!address.trim()}
+                    maxLength={80}
                     placeholder="City on the map (e.g. Brampton)"
                     className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
                   />
@@ -329,6 +346,8 @@ function YardSheet({
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                aria-label="Password"
+                autoComplete={tab === "register" ? "new-password" : "current-password"}
                 placeholder={tab === "register" ? "Password (10+ characters)" : "Password"}
                 minLength={tab === "register" ? 10 : 1}
                 className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
@@ -385,7 +404,9 @@ function YardUpdates({
             {dash.contract.plan} · {dash.contract.season}
           </p>
           <p className="mt-1 text-sm text-neutral-500">
-            {dash.contract.trigger_cm} cm trigger · under {dash.contract.response_hrs}h · {dash.contract.status}
+            {dash.contract.status === "active"
+              ? `${dash.contract.trigger_cm} cm trigger · ${dash.contract.response_hrs}h response · active`
+              : dash.contract.status}
           </p>
         </div>
       )}
@@ -397,7 +418,7 @@ function YardUpdates({
             {latest.status === "en_route" ? (
               <Truck className="size-4" style={{ color: ICE }} />
             ) : (
-              <CheckCircle2 className="size-4 text-emerald-600" />
+              latest.status === "cleared" && <CheckCircle2 className="size-4 text-emerald-700" />
             )}
             {latest.service}
           </p>
@@ -521,7 +542,7 @@ function PlaceSheet({
       )}
       {error && <p className="text-sm text-red-200">{error}</p>}
       {data && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+        <div className="city-panel flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
           <p className="min-w-0 flex-1 text-[13px] leading-snug text-pretty text-white/80">{data.copy.body}</p>
           {data.forecast && (
             <div className="flex shrink-0 flex-col gap-1 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">

@@ -86,11 +86,16 @@ export async function drainOutbox() {
         .get() as { id: number; recipient: string; subject: string; body: string } | null;
       if (!item) break;
       if (await send(item.recipient, item.subject, item.body))
-        db.run("DELETE FROM mail_queue WHERE id=?", [item.id]);
+        db.run("DELETE FROM mail_queue WHERE id=? AND recipient=? AND body=? AND subject=?", [
+          item.id,
+          item.recipient,
+          item.body,
+          item.subject,
+        ]);
       else
         db.run(
-          "UPDATE mail_queue SET attempts=attempts+1, next_attempt=datetime('now','+10 minutes') WHERE id=?",
-          [item.id],
+          "UPDATE mail_queue SET attempts=attempts+1, next_attempt=datetime('now','+10 minutes') WHERE id=? AND recipient=? AND body=? AND subject=?",
+          [item.id, item.recipient, item.body, item.subject],
         );
     }
   } finally {

@@ -85,7 +85,7 @@ function Submit({ busy, icon: Icon, children }: { busy: boolean; icon: typeof Ar
 
 function ErrorNote({ children }: { children: string }) {
   return (
-    <p role="alert" className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-600 ring-1 ring-red-100">
+    <p role="alert" className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-800 ring-1 ring-red-100">
       {children}
     </p>
   );
@@ -240,6 +240,8 @@ function Credentials({ mode }: { mode: "login" | "signup" }) {
           onChange={(e) => setPassword(e.target.value)}
           placeholder={isSignup ? "Password (10+ characters)" : "Password"}
           autoComplete={isSignup ? "new-password" : "current-password"}
+          minLength={isSignup ? 10 : undefined}
+          maxLength={isSignup ? 256 : undefined}
           required
         />
 
@@ -378,7 +380,7 @@ function ForgotPassword() {
 
 type TokenCheck =
   | { state: "checking" }
-  | { state: "valid"; email: string; origin: string }
+  | { state: "valid"; email: string; origin: string; minimum: number }
   | { state: "invalid"; reason: InvalidReason };
 
 type InvalidReason = "unknown" | "used" | "expired" | "missing";
@@ -387,7 +389,7 @@ const INVALID_COPY: Record<InvalidReason, string> = {
   missing: "This page needs a reset link to work. Ask for one and we'll get you a fresh link.",
   unknown: "We don't recognise that link. It may have been mistyped, or replaced by a newer one.",
   used: "That link has already been used. If that wasn't you, call us right away.",
-  expired: "That link has expired. Reset links are good for an hour after they're made.",
+  expired: "That link has expired. Ask for a fresh link to continue.",
 };
 
 function ResetPassword() {
@@ -408,14 +410,14 @@ function ResetPassword() {
     let live = true;
     // Checked up front so an expired link says so before anyone picks a password and types it
     // twice, which is the whole reason /auth/reset/:token exists as a GET.
-    api<{ valid: boolean; reason?: InvalidReason; email?: string; origin?: string }>(
+    api<{ valid: boolean; reason?: InvalidReason; email?: string; origin?: string; minimum?: number }>(
       `/api/auth/reset/${encodeURIComponent(token)}`,
     )
       .then((d) => {
         if (!live) return;
         setCheck(
           d.valid
-            ? { state: "valid", email: d.email ?? "", origin: d.origin ?? "customer" }
+            ? { state: "valid", email: d.email ?? "", origin: d.origin ?? "customer", minimum: d.minimum ?? 10 }
             : { state: "invalid", reason: d.reason ?? "unknown" },
         );
       })
@@ -488,9 +490,9 @@ function ResetPassword() {
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        placeholder="New password (10+ characters)"
+        placeholder={`New password (${check.minimum}+ characters)`}
         autoComplete="new-password"
-        minLength={10}
+        minLength={check.minimum}
         required
       />
       <Field

@@ -24,10 +24,17 @@ export function validateContract(propertyId: number, input: unknown, excludeId =
   if (
     k.status === "active" &&
     db
-      .query("SELECT id FROM contracts WHERE property_id=? AND status='active' AND id!=?")
-      .get(propertyId, excludeId)
+      .query(
+        `SELECT id FROM contracts WHERE property_id=? AND status='active' AND id!=?
+       AND COALESCE(start_date,'0000-01-01')<=? AND COALESCE(end_date,'9999-12-31')>=?`,
+      )
+      .get(propertyId, excludeId, k.end_date ?? "9999-12-31", k.start_date ?? "0000-01-01")
   )
-    return { error: "There’s already an active contract. Pause or end it first.", conflict: true } as const;
+    return {
+      error:
+        "Another active agreement covers these dates. Check the start and end dates, or save the renewal as pending.",
+      conflict: true,
+    } as const;
   return {
     values: [k.plan, k.season, k.trigger_cm, k.response_hrs, k.status, k.price_cents, k.start_date, k.end_date],
   } as const;

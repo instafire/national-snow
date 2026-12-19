@@ -91,12 +91,14 @@ function round(n: number, dp = 1): number {
   return Math.round((Number(n) || 0) * f) / f;
 }
 
+import { localTime } from "../lib/dates";
+
 /** Nov–Apr is the operating season; outside it we show booking copy, not storm copy. */
-export function seasonInfo() {
-  const now = new Date();
-  const month = now.getMonth();
+export function seasonInfo(now = new Date()) {
+  const [year, monthNumber] = localTime(now.toISOString()).slice(0, 7).split("-").map(Number);
+  const month = monthNumber - 1;
   const inSeason = month >= 10 || month <= 3;
-  const year = now.getFullYear();
+
   const startYear = month <= 3 ? year - 1 : year;
   return { inSeason, label: `Winter ${startYear}/${startYear + 1}` };
 }

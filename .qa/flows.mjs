@@ -1,3 +1,4 @@
+import { extended } from "./extra.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -211,8 +212,9 @@ try {
     await shot(page, "width" + w);
   }
   console.log("layout OK");
+  await extended(browser, baseURL, admin);
 } catch (e) {
-  console.log(e.message.slice(0, 1000));
+  console.log(e.stack.slice(0, 1250));
   process.exitCode = 1;
   await shot(page, "pfail");
   await shot(admin, "afail");
