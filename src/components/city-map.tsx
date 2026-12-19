@@ -1,3 +1,4 @@
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Waves, TrainFront, Home, X, ArrowUpRight, Plus } from "lucide-react";
@@ -130,17 +131,10 @@ function Hotspot({
 }
 
 /** The service popup that opens when a hotspot is clicked. */
-function ServicePopup({
-  spot,
-  city,
-  onClose,
-}: {
-  spot: CityHotspot;
-  city: string;
-  onClose: () => void;
-}) {
+function ServicePopup({ spot, city, onClose }: { spot: CityHotspot; city: string; onClose: () => void }) {
   const info = SERVICE_CATALOG[spot.service];
   const Icon = info.icon;
+  const popup = useDialogFocus();
 
   return (
     <motion.div
@@ -155,9 +149,11 @@ function ServicePopup({
         animate={{ y: 0, opacity: 1, scale: 1 }}
         exit={{ y: 12, opacity: 0 }}
         transition={{ type: "spring", stiffness: 300, damping: 26 }}
-        className="relative w-full max-w-md overflow-hidden rounded-[1.5rem] bg-[#fdfaf3] shadow-2xl ring-1 ring-black/10"
+        className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[1.5rem] bg-[#fdfaf3] shadow-2xl ring-1 ring-black/10"
         onClick={(e) => e.stopPropagation()}
+        ref={popup}
         role="dialog"
+        aria-modal="true"
         aria-label={`${info.name} in ${city}`}
       >
         <div className="h-1.5 w-full" style={{ background: `linear-gradient(90deg, ${info.accent}, ${ICE})` }} />
@@ -238,6 +234,7 @@ export default function CityScene({
   children?: React.ReactNode;
 }) {
   const reduced = useReducedMotion();
+  const scene = useDialogFocus();
   const boxRef = useRef<HTMLDivElement>(null);
   const [rect, setRect] = useState({ w: 0, h: 0, left: 0, top: 0, ox: "50%", oy: "50%" });
   const [openSpot, setOpenSpot] = useState<CityHotspot | null>(null);
@@ -288,17 +285,13 @@ export default function CityScene({
     };
   }, [origin]);
 
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  useLayoutEffect(() => {
+    if (boxRef.current) boxRef.current.scrollLeft = Math.max(0, (rect.w - boxRef.current.clientWidth) / 2);
+  }, [rect.w]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || document.querySelector('[aria-label="Get a free snow removal quote"]')) return;
       if (openSpot) setOpenSpot(null);
       else onClose();
     };
@@ -313,6 +306,7 @@ export default function CityScene({
       exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0.15 : 0.28 }}
       className="fixed inset-0 z-[80] bg-[#1c2838]"
+      ref={scene}
       role="dialog"
       aria-modal="true"
       aria-label={`${city} service map`}
@@ -329,61 +323,66 @@ export default function CityScene({
         className="absolute inset-0 overflow-x-auto overflow-y-hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <div className="relative h-full" style={{ width: Math.max(rect.w + rect.left * 2, 1) }}>
-        <motion.div
-          className="absolute overflow-hidden"
-          style={{
-            left: rect.left,
-            top: rect.top,
-            width: rect.w,
-            height: rect.h,
-            transformOrigin: `${rect.ox} ${rect.oy}`,
-          }}
-          initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
-          animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-          transition={{ duration: reduced ? 0.2 : 0.75, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <img src={cityCardSrc(map)} alt="" aria-hidden className="absolute inset-0 h-full w-full object-fill" />
-          <motion.img
-            src={cityPlateSrc(map)}
-            alt={map.alt}
-            className="absolute inset-0 h-full w-full object-fill select-none"
-            initial={reduced ? { opacity: 0 } : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: reduced ? 0.2 : 0.6 }}
-            decoding="async"
-            draggable={false}
-          />
-
-          {map.labels.map((l, i) => (
-            <div
-              key={l.text}
-              className="absolute z-10 whitespace-nowrap"
-              style={{
-                left: `${l.x}%`,
-                top: `${l.y}%`,
-                transform: `translate(${l.x > 78 ? "-100%" : l.x < 14 ? "0%" : "-50%"}, -50%)`,
-              }}
-            >
-              <motion.div
-                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                animate={reduced ? { opacity: 0.9 } : { opacity: 0.9, y: 0 }}
-                transition={{ delay: reduced ? 0.1 : 0.4 + i * 0.06, duration: 0.35 }}
-              >
-                <CityMapChip label={l} />
-              </motion.div>
-            </div>
-          ))}
-
-          {map.hotspots.map((spot, i) => (
-            <Hotspot
-              key={`${spot.service}-${spot.building}`}
-              spot={spot}
-              index={i}
-              reduced={reduced}
-              onOpen={() => setOpenSpot(spot)}
+          <motion.div
+            className="absolute overflow-hidden"
+            style={{
+              left: rect.left,
+              top: rect.top,
+              width: rect.w,
+              height: rect.h,
+              transformOrigin: `${rect.ox} ${rect.oy}`,
+            }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+            transition={{ duration: reduced ? 0.2 : 0.75, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <img
+              src={cityCardSrc(map)}
+              alt=""
+              aria-hidden
+              className="absolute inset-0 h-full w-full object-fill"
             />
-          ))}
-        </motion.div>
+            <motion.img
+              src={cityPlateSrc(map)}
+              alt={map.alt}
+              className="absolute inset-0 h-full w-full object-fill select-none"
+              initial={reduced ? { opacity: 0 } : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: reduced ? 0.2 : 0.6 }}
+              decoding="async"
+              draggable={false}
+            />
+
+            {map.labels.map((l, i) => (
+              <div
+                key={l.text}
+                className="absolute z-10 whitespace-nowrap"
+                style={{
+                  left: `${l.x}%`,
+                  top: `${l.y}%`,
+                  transform: `translate(${l.x > 78 ? "-100%" : l.x < 14 ? "0%" : "-50%"}, -50%)`,
+                }}
+              >
+                <motion.div
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                  animate={reduced ? { opacity: 0.9 } : { opacity: 0.9, y: 0 }}
+                  transition={{ delay: reduced ? 0.1 : 0.4 + i * 0.06, duration: 0.35 }}
+                >
+                  <CityMapChip label={l} />
+                </motion.div>
+              </div>
+            ))}
+
+            {map.hotspots.map((spot, i) => (
+              <Hotspot
+                key={`${spot.service}-${spot.building}`}
+                spot={spot}
+                index={i}
+                reduced={reduced}
+                onOpen={() => setOpenSpot(spot)}
+              />
+            ))}
+          </motion.div>
         </div>
       </div>
 
@@ -420,16 +419,14 @@ export default function CityScene({
           transition={{ delay: reduced ? 0.05 : 0.45, duration: 0.4 }}
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 p-4"
         >
-          <div className="glass-dark pointer-events-auto mx-auto w-full max-w-4xl rounded-[1.4rem] px-4 py-3 shadow-2xl">
+          <div className="glass-dark-snow pointer-events-auto mx-auto w-full max-w-4xl max-h-[38dvh] overflow-y-auto rounded-[1.4rem] px-4 py-3 shadow-2xl">
             {children}
           </div>
         </motion.div>
       )}
 
       <AnimatePresence>
-        {openSpot && (
-          <ServicePopup spot={openSpot} city={city} onClose={() => setOpenSpot(null)} />
-        )}
+        {openSpot && <ServicePopup spot={openSpot} city={city} onClose={() => setOpenSpot(null)} />}
       </AnimatePresence>
     </motion.div>
   );

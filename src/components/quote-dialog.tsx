@@ -1,3 +1,4 @@
+import { quoteReturnTarget } from "@/hooks/use-dialog-focus";
 /**
  * The site's one real conversion surface.
  *
@@ -24,7 +25,6 @@ import {
   X,
 } from "lucide-react";
 import { CONTACT, ICE } from "@/lib/brand";
-
 
 export const QUOTE_EVENT = "ns:open-quote";
 
@@ -127,9 +127,19 @@ export default function QuoteDialog() {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<{ source?: string; service?: string; city?: string }>).detail;
-      if (detail?.service) setService(detail.service);
-      if (detail?.city) setCity(detail.city);
-      returnFocusRef.current = document.activeElement as HTMLElement | null;
+      setService(detail?.service || SERVICE_OPTIONS[0]);
+      setCity(detail?.city || "");
+      setPropertyType(detail?.service === "Commercial lot" ? "commercial" : "residential");
+      setSize("small");
+      setVisits("standard");
+      setSalting(true);
+      setName("");
+      setAddress("");
+      setEmail("");
+      setPhone("");
+      setMessage("");
+      setEstimate(null);
+      returnFocusRef.current = quoteReturnTarget();
       setOpen(true);
       setStep(1);
       setDone(null);
@@ -159,7 +169,7 @@ export default function QuoteDialog() {
       }
       if (e.key !== "Tab" || !panel) return;
       const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement
+        (el) => el.offsetParent !== null || el === document.activeElement,
       );
       if (items.length === 0) return;
       const firstItem = items[0];
@@ -191,16 +201,25 @@ export default function QuoteDialog() {
     el?.focus?.();
   }, [open]);
 
+  useEffect(() => {
+    if (open) {
+      panelRef.current?.scrollTo(0, 0);
+      if (done) panelRef.current?.focus();
+      else if (step === 2) panelRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    }
+  }, [step, done, open]);
+
   // Live estimate from the server whenever the configuration changes.
   useEffect(() => {
     if (!open) return;
+    setEstimate(null);
     let cancelled = false;
     const run = async () => {
       try {
         const res = await fetch("/api/estimate", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ property_type: propertyType, size, visits, salting }),
+          body: JSON.stringify({ property_type: propertyType, size, visits, salting, service }),
         });
         const data = await res.json();
         if (!cancelled && data?.estimate) setEstimate(data.estimate);
@@ -212,10 +231,11 @@ export default function QuoteDialog() {
     return () => {
       cancelled = true;
     };
-  }, [open, propertyType, size, visits, salting]);
+  }, [open, propertyType, size, visits, salting, service]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || step !== 2) return;
     setBusy(true);
     setError(null);
     try {
@@ -258,7 +278,7 @@ export default function QuoteDialog() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setOpen(false)}
+            onClick={() => !busy && setOpen(false)}
             className="absolute inset-0 bg-neutral-950/45 backdrop-blur-[2px]"
           />
 
@@ -272,7 +292,7 @@ export default function QuoteDialog() {
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 180, damping: 22 }}
-            className="glass-light-strong relative z-10 max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[28px] shadow-2xl sm:rounded-[28px]"
+            className="bg-[#f4f8fc] relative z-10 max-h-[92svh] w-full max-w-lg overflow-y-auto rounded-t-[28px] shadow-2xl sm:rounded-[28px]"
           >
             <button
               onClick={() => setOpen(false)}
@@ -293,11 +313,10 @@ export default function QuoteDialog() {
                 >
                   <Check className="size-8" strokeWidth={2.5} />
                 </motion.span>
-                <h3 className="font-display mt-6 text-3xl text-neutral-900">You're on the route.</h3>
+                <h3 className="font-display mt-6 text-3xl text-neutral-900">Quote request received.</h3>
                 <p className="font-ui mx-auto mt-3 max-w-sm text-sm leading-relaxed text-neutral-700">
-                  Request <span className="font-mono2">#{String(done.id).padStart(4, "0")}</span> is in
-                  our dispatch inbox. We'll call or email within one business day — sooner if a storm
-                  is coming.
+                  Request <span className="font-mono2">#{String(done.id).padStart(4, "0")}</span> is in our office
+                  inbox. We’ll contact you to confirm the service and price. For urgent clearing, call dispatch.
                 </p>
                 {done.high > 0 && (
                   <div className="mx-auto mt-6 w-fit rounded-2xl border border-neutral-200 bg-white px-6 py-4">
@@ -310,9 +329,7 @@ export default function QuoteDialog() {
                     </p>
                   </div>
                 )}
-                <p className="font-hand mt-6 text-2xl text-neutral-700">
-                  now go put the shovel away
-                </p>
+                <p className="font-hand mt-6 text-2xl text-neutral-700">Thanks for getting in touch.</p>
                 <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
                   <a
                     href={CONTACT.phoneHref}
@@ -341,7 +358,7 @@ export default function QuoteDialog() {
                     <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-neutral-700">
                       Free quote · No obligation
                     </p>
-                    <h3 className="font-display text-2xl leading-tight text-neutral-900">
+                    <h3 className="font-display pr-5 text-xl leading-tight text-neutral-900">
                       {step === 1 ? "What are we clearing?" : "Where do we send it?"}
                     </h3>
                   </div>
@@ -350,10 +367,7 @@ export default function QuoteDialog() {
                 {/* step rail */}
                 <div className="mt-6 flex items-center gap-2">
                   {[1, 2].map((n) => (
-                    <span
-                      key={n}
-                      className="h-1 flex-1 overflow-hidden rounded-full bg-neutral-200"
-                    >
+                    <span key={n} className="h-1 flex-1 overflow-hidden rounded-full bg-neutral-200">
                       <motion.span
                         className="block h-full rounded-full"
                         style={{ background: ICE }}
@@ -366,12 +380,12 @@ export default function QuoteDialog() {
                 </div>
 
                 {step === 1 ? (
-                  <div className="mt-7">
+                  <div className="mt-5">
                     <fieldset>
                       <legend className="font-mono2 mb-2.5 text-[10px] uppercase tracking-[0.18em] text-neutral-700">
                         Property type
                       </legend>
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-1.5">
                         {PROPERTY_OPTIONS.map((o) => {
                           const Icon = o.icon;
                           const active = propertyType === o.value;
@@ -379,19 +393,20 @@ export default function QuoteDialog() {
                             <button
                               key={o.value}
                               type="button"
-                              onClick={() => setPropertyType(o.value)}
+                              onClick={() => {
+                                setPropertyType(o.value);
+                                if (service === "Driveway + walkway" || service === "Commercial lot")
+                                  setService(o.value === "residential" ? "Driveway + walkway" : "Commercial lot");
+                              }}
                               aria-pressed={active}
-                              className="flex flex-col items-center gap-1.5 rounded-xl border bg-white px-2 py-3 text-center transition-colors"
+                              className="flex flex-col items-center gap-1.5 rounded-xl border bg-white px-0.5 py-3 text-center transition-colors"
                               style={{
                                 borderColor: active ? ICE : "#e5e5e5",
                                 boxShadow: active ? `0 0 0 3px ${ICE}22` : "none",
                               }}
                             >
-                              <Icon
-                                className="size-5"
-                                style={{ color: active ? ICE : "#a3a3a3" }}
-                              />
-                              <span className="font-ui text-[11px] font-medium leading-tight text-neutral-700">
+                              <Icon className="size-5" style={{ color: active ? ICE : "#a3a3a3" }} />
+                              <span className="font-ui text-[10px] font-medium leading-tight text-neutral-700">
                                 {o.label}
                               </span>
                             </button>
@@ -454,9 +469,7 @@ export default function QuoteDialog() {
                                 <span className="font-ui block text-sm font-semibold text-neutral-800">
                                   {o.label}
                                 </span>
-                                <span className="font-ui block text-[11px] text-neutral-700">
-                                  {o.hint}
-                                </span>
+                                <span className="font-ui block text-[11px] text-neutral-700">{o.hint}</span>
                               </span>
                               <span
                                 className="flex size-5 items-center justify-center rounded-full border-2"
@@ -485,6 +498,7 @@ export default function QuoteDialog() {
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Add salting and de-icing"
                         aria-checked={salting}
                         onClick={() => setSalting((v) => !v)}
                         className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
@@ -499,26 +513,17 @@ export default function QuoteDialog() {
                       </button>
                     </label>
 
-                    {/* live estimate */}
-                    <div className="mt-5 flex items-center justify-between rounded-2xl bg-neutral-900 px-5 py-4">
-                      <div>
-                        <p className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-white/45">
-                          Estimated season rate
-                        </p>
-                        <p className="font-display mt-0.5 text-2xl text-white">
-                          {estimate ? (
-                            <>
-                              {money(estimate.low)} – {money(estimate.high)}
-                            </>
-                          ) : (
-                            <span className="text-white/50">Calculating…</span>
-                          )}
-                        </p>
-                      </div>
-                      <p className="font-hand max-w-[9rem] text-right text-lg leading-tight text-white/45">
-                        final price after a quick site check
+                    {estimate && (
+                      <p className="mt-4 rounded-xl bg-slate-900 p-4 text-sm text-white">
+                        Estimated season rate · {money(estimate.low)} – {money(estimate.high)} CAD. Final price
+                        after site review.
                       </p>
-                    </div>
+                    )}
+                    {service === "Emergency / storm response" && (
+                      <a className="block mt-4 text-blue-800 underline" href={CONTACT.phoneHref}>
+                        Urgent? Call 24/7 dispatch now.
+                      </a>
+                    )}
 
                     <button
                       type="button"
@@ -535,6 +540,7 @@ export default function QuoteDialog() {
                       <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
+                        aria-label="Full name"
                         placeholder="Full name"
                         required
                         className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
@@ -543,6 +549,7 @@ export default function QuoteDialog() {
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
+                        aria-label="Phone"
                         placeholder="Phone"
                         className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
@@ -551,6 +558,7 @@ export default function QuoteDialog() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      aria-label="Email"
                       placeholder="you@example.com"
                       required
                       className="font-ui rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
@@ -559,17 +567,20 @@ export default function QuoteDialog() {
                       <input
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
+                        aria-label="Street address"
                         placeholder="Street address"
                         className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                       <input
                         value={city}
                         onChange={(e) => setCity(e.target.value)}
+                        aria-label="City"
                         placeholder="City"
                         className="font-ui min-w-0 rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                       />
                     </div>
                     <select
+                      aria-label="Service requested"
                       value={service}
                       onChange={(e) => setService(e.target.value)}
                       className="font-ui rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none focus:border-neutral-400"
@@ -584,7 +595,9 @@ export default function QuoteDialog() {
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       rows={3}
-                      placeholder="Anything we should know? Steep drive, corner lot, gate code…"
+                      aria-label="Property notes"
+                      placeholder="Anything we should know? Steep drive, corner lot…"
+                      maxLength={1000}
                       className="font-ui resize-none rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-500 focus:border-neutral-400"
                     />
 
@@ -595,7 +608,10 @@ export default function QuoteDialog() {
                     )}
 
                     {error && (
-                      <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100">
+                      <p
+                        role="alert"
+                        className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100"
+                      >
                         {error}
                       </p>
                     )}
@@ -614,16 +630,15 @@ export default function QuoteDialog() {
                         className="font-ui flex flex-1 items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-110 disabled:opacity-60"
                         style={{ background: ICE, boxShadow: `0 14px 32px -10px ${ICE}99` }}
                       >
-                        {busy ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <ArrowRight className="size-4" />
-                        )}
+                        {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
                         Send my request
                       </button>
                     </div>
                     <p className="font-ui text-center text-[11px] text-neutral-700">
-                      No spam, no pressure. We only use this to send your quote.
+                      We use your details to handle this request.{" "}
+                      <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
+                        Privacy
+                      </a>
                     </p>
                   </div>
                 )}

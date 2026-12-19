@@ -27,3 +27,11 @@ media-archive/
 .DS_Store
 Thumbs.db
 *.log
+
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+.qa/*.jpg

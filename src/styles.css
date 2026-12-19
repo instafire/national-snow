@@ -1,3 +1,9 @@
+@import "@fontsource-variable/onest";
+@import "@fontsource-variable/azeret-mono";
+@import "@fontsource-variable/caveat";
+@import "@fontsource/instrument-serif/latin-400-italic.css";
+@import "@fontsource/young-serif/latin-400.css";
+@import "@fontsource/pinyon-script/latin-400.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -10,7 +16,7 @@
 @layer theme, base, components, utilities;
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -187,14 +193,14 @@ html {
   font-weight: 400;
 }
 .font-hand {
-  font-family: "Caveat", "Segoe Script", cursive;
+  font-family: "Caveat Variable", "Segoe Script", cursive;
 }
 .font-mono2 {
-  font-family: "Azeret Mono", ui-monospace, SFMono-Regular, monospace;
+  font-family: "Azeret Mono Variable", ui-monospace, SFMono-Regular, monospace;
   font-feature-settings: "ss01";
 }
 .font-ui {
-  font-family: "Onest", "Segoe UI", system-ui, sans-serif;
+  font-family: "Onest Variable", "Segoe UI", system-ui, sans-serif;
 }
 
 .snowflake {
@@ -298,4 +304,45 @@ html {
   .marquee-track {
     animation: none;
   }
+}
+
+.portal {font-family:"Onest Variable",sans-serif;background-color:#eef3f8;overflow-wrap:anywhere;color-scheme:light}
+.portal .text-neutral-400{color:#586b80}
+.portal nav{scrollbar-width:thin}
+.portal :where(input,select,textarea,form,div,label){min-width:0}
+.portal :is(input,select,textarea):focus-visible{outline:2px solid #2f78d4;outline-offset:2px}
+.portal button:disabled{cursor:default}
+.portal .font-mono2{letter-spacing:.09em}
+.portal summary{padding:5px 0}
+.portal header span{white-space:nowrap}
+@media(max-width:700px){
+.portal nav{flex-wrap:wrap;gap:4px}
+.portal nav button{padding:10px;font-size:12px;gap:6px;flex:1;justify-content:center}
+.portal header .font-display{font-size:15px}
+.portal header a>span.font-mono2{display:none}
+.portal header button{font-size:10px}
+.portal select{max-width:100%}
+input,select,textarea{font-size:16px}
+}
+
+.portal .job-item{content-visibility:auto;contain-intrinsic-size:auto 218px}
+.portal :where(h1,h2,.metrics p).font-display{font-family:"Onest Variable",sans-serif;letter-spacing:-.045em;font-weight:650}
+.portal nav button{font-weight:580}
+.portal .metrics button{position:relative;transition:box-shadow .2s,transform .2s}
+.portal .metrics button:hover{transform:translateY(-2px)}
+.portal .metrics svg{position:absolute;right:18px;top:20px}
+.portal .metrics p.font-display{margin-top:0}
+.portal .metrics p.font-mono2{font-size:11px}
+.portal .metrics button:nth-child(5){background:#fff3d6}
+.portal .metrics button:nth-child(5) svg{color:#a66d09!important}
+@media(max-width:700px){
+.portal nav{display:grid;grid-template-columns:1fr 1fr}
+.portal nav button{justify-content:start;white-space:normal;text-align:left}
+.portal .metrics button:last-child{grid-column:span 2}
+.portal .metrics button{padding:16px}
+.portal .metrics p.font-mono2{font-size:10px}
+.portal .portal-head button{font-size:12px;padding:10px}
+.portal .portal-head h1{font-size:24px}
+.portal .portal-head p{font-size:10px}
+.portal .portal-head{gap:8px}
 }

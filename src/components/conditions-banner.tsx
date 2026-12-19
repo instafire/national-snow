@@ -14,15 +14,11 @@ import { openQuote } from "@/components/quote-dialog";
 import { ICE } from "@/lib/brand";
 import { minutesSince } from "@/lib/dates";
 
-
-const STATUS_STYLE: Record<
-  string,
-  { dot: string; chip: string; label: string }
-> = {
-  storm: { dot: "#ff6b6b", chip: "rgba(255,107,107,0.12)", label: "Storm response active" },
-  active: { dot: "#4a9eff", chip: "rgba(74,158,255,0.12)", label: "Crews rolling" },
+const STATUS_STYLE: Record<string, { dot: string; chip: string; label: string }> = {
+  storm: { dot: "#ff6b6b", chip: "rgba(255,107,107,0.12)", label: "Storm forecast" },
+  active: { dot: "#4a9eff", chip: "rgba(74,158,255,0.12)", label: "Snow falling" },
   watch: { dot: "#f0a742", chip: "rgba(240,167,66,0.14)", label: "Snowfall watch" },
-  clear: { dot: "#5bc99a", chip: "rgba(91,201,154,0.12)", label: "Roads clear" },
+  clear: { dot: "#5bc99a", chip: "rgba(91,201,154,0.12)", label: "Regional forecast" },
   offseason: { dot: "#8fa3bd", chip: "rgba(143,163,189,0.14)", label: "Booking now" },
 };
 
@@ -50,7 +46,7 @@ export default function ConditionsBanner() {
       className="relative overflow-hidden border-y border-neutral-900/5 bg-white"
     >
       <div className="mx-auto max-w-6xl px-6 py-10 md:py-12">
-        <div className="flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-xl">
             <span
               className="font-mono2 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[10px] uppercase tracking-[0.2em] text-neutral-700"
@@ -61,10 +57,7 @@ export default function ConditionsBanner() {
                   className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
                   style={{ background: style.dot }}
                 />
-                <span
-                  className="relative inline-flex size-2 rounded-full"
-                  style={{ background: style.dot }}
-                />
+                <span className="relative inline-flex size-2 rounded-full" style={{ background: style.dot }} />
               </span>
               {style.label}
             </span>
@@ -72,9 +65,7 @@ export default function ConditionsBanner() {
             <h2 className="font-display mt-4 text-2xl leading-tight tracking-tight text-neutral-900 md:text-[2rem]">
               {region.headline}
             </h2>
-            <p className="font-ui mt-2.5 text-sm leading-relaxed text-neutral-500 text-pretty">
-              {region.detail}
-            </p>
+            <p className="font-ui mt-2.5 text-sm leading-relaxed text-neutral-500 text-pretty">{region.detail}</p>
 
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
               <button
@@ -85,7 +76,10 @@ export default function ConditionsBanner() {
               </button>
               <span className="font-mono2 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-neutral-400">
                 <Clock className="size-3" />
-                Updated {timeAgo(data.updatedAt)}
+                Updated {timeAgo(data.updatedAt)} ·{" "}
+                <a className="underline" href="https://open-meteo.com/">
+                  Open-Meteo
+                </a>
               </span>
             </div>
           </div>
@@ -117,17 +111,12 @@ export default function ConditionsBanner() {
                 sub: windiest.city,
               },
             ].map(({ icon: Icon, label, value, sub }) => (
-              <div
-                key={label}
-                className="rounded-2xl border border-neutral-200/80 bg-[#f4efe4] p-3.5"
-              >
+              <div key={label} className="rounded-2xl border border-neutral-200/80 bg-[#f4efe4] p-3.5">
                 <Icon className="size-4" style={{ color: ICE }} />
                 <dt className="font-mono2 mt-2.5 text-[9px] uppercase tracking-[0.16em] text-neutral-400">
                   {label}
                 </dt>
-                <dd className="font-display mt-0.5 text-xl leading-none text-neutral-900">
-                  {value}
-                </dd>
+                <dd className="font-display mt-0.5 text-xl leading-none text-neutral-900">{value}</dd>
                 <p className="font-ui mt-1 text-[10px] text-neutral-400">{sub}</p>
               </div>
             ))}
@@ -150,14 +139,10 @@ export default function ConditionsBanner() {
                   <span className="font-mono2 text-[10px] uppercase tracking-[0.14em] text-neutral-700">
                     {c.city}
                   </span>
-                  {c.isSnowing && (
-                    <Snowflake className="size-3 shrink-0" style={{ color: ICE }} />
-                  )}
+                  {c.isSnowing && <Snowflake className="size-3 shrink-0" style={{ color: ICE }} />}
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5">
-                  <span className="font-display text-lg leading-none text-neutral-900">
-                    {c.tempC}°
-                  </span>
+                  <span className="font-display text-lg leading-none text-neutral-900">{c.tempC}°</span>
                   <span className="font-ui text-[10px] text-neutral-400">{c.condition}</span>
                 </div>
                 <p className="font-ui mt-1.5 text-[10px] text-neutral-400">

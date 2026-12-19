@@ -131,23 +131,27 @@ function buildRegion(cities: CityForecast[]): Conditions["region"] {
     status === "storm"
       ? `Storm inbound — up to ${maxNext24Cm} cm in ${leader.city}`
       : status === "active"
-        ? `Snow falling in ${citiesSnowing} ${citiesSnowing === 1 ? "city" : "cities"} — crews rolling`
+        ? `Snow falling in ${citiesSnowing} ${citiesSnowing === 1 ? "city" : "cities"}`
         : status === "watch"
           ? `Snowfall watch — ${maxNext24Cm} cm expected in ${leader.city}`
           : status === "offseason"
             ? `Booking ${season.label} — routes filling now`
-            : "Roads clear across the coverage area";
+            : "No significant snowfall forecast";
 
   const detail =
     status === "offseason"
       ? `${avgTempC}°C across the GTA right now. Lock in a seasonal contract before November and your route is set before the first flake.`
       : status === "clear"
-        ? `${avgTempC}°C average across 11 cities. Seasonal routes trigger automatically the moment it starts.`
+        ? `${avgTempC}°C average across 11 cities. See your contract for the snow depth that triggers a visit.`
         : status === "watch"
-          ? `${maxNext24Cm} cm forecast in the next 24 hours. Pre-salt crews are staged and seasonal routes trigger at your contract threshold.`
+          ? `${maxNext24Cm} cm forecast in the next 24 hours. Check your portal for dispatch updates.`
           : status === "active"
-            ? `Live snowfall in ${cities.filter((x) => x.isSnowing).map((x) => x.city).slice(0, 4).join(", ")}. Trucks are on route now.`
-            : `${maxNext24Cm} cm expected region-wide. Every seasonal route is pre-scheduled — commercial lots cleared before open.`;
+            ? `Live snowfall in ${cities
+                .filter((x) => x.isSnowing)
+                .map((x) => x.city)
+                .slice(0, 4)
+                .join(", ")}. Visit your portal for crew status.`
+            : `${maxNext24Cm} cm at the most affected station. Contact dispatch for urgent requests.`;
 
   return { maxNext24Cm, avgTempC, citiesSnowing, status, headline, detail, seasonLabel: season.label };
 }
@@ -164,11 +168,7 @@ const DAY_SECONDS = 24 * HOUR_SECONDS;
  *
  * An incomplete forecast must not be interpreted as a dry 24-hour window.
  */
-export function next24Snowfall(
-  times: number[],
-  snowfall: (number | null)[],
-  now = new Date(),
-): number {
+export function next24Snowfall(times: number[], snowfall: (number | null)[], now = new Date()): number {
   const start = now.getTime() / 1000;
   const end = start + DAY_SECONDS;
   let coveredUntil = start;
@@ -181,11 +181,16 @@ export function next24Snowfall(
     if (overlapEnd <= overlapStart) continue;
 
     const cm = snowfall[i];
-    if (!Number.isFinite(hourEnd) || overlapStart !== coveredUntil ||
-        typeof cm !== "number" || !Number.isFinite(cm) || cm < 0) {
+    if (
+      !Number.isFinite(hourEnd) ||
+      overlapStart !== coveredUntil ||
+      typeof cm !== "number" ||
+      !Number.isFinite(cm) ||
+      cm < 0
+    ) {
       throw new Error("Incomplete hourly snowfall forecast");
     }
-    total += cm * (overlapEnd - overlapStart) / HOUR_SECONDS;
+    total += (cm * (overlapEnd - overlapStart)) / HOUR_SECONDS;
     coveredUntil = overlapEnd;
     if (coveredUntil === end) return total;
   }
@@ -193,7 +198,15 @@ export function next24Snowfall(
   throw new Error("Incomplete hourly snowfall forecast");
 }
 
-export async function getConditions(force = false): Promise<Conditions> {
+let pending: Promise<Conditions> | null = null;
+export function getConditions(force = false) {
+  if (!pending)
+    pending = loadConditions(force).finally(() => {
+      pending = null;
+    });
+  return pending;
+}
+async function loadConditions(force = false): Promise<Conditions> {
   if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.data;
 
   const lat = COVERAGE_CITIES.map((c) => c.lat).join(",");
@@ -240,7 +253,7 @@ export async function getConditions(force = false): Promise<Conditions> {
     return data;
   } catch (err) {
     console.error("[weather] fetch failed:", err);
-    if (cache) return cache.data;
+    if (cache && Date.now() - cache.at < 3600000) return cache.data;
     const data: Conditions = {
       updatedAt: new Date().toISOString(),
       cities: [],

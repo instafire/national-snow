@@ -1,2 +1,16 @@
-$env:PORT = "5173"
-bun server.ts
+National Snow Removal
+
+Open PowerShell in the folder containing package.json. Install Bun first if needed.
+
+bun install --frozen-lockfile
+bun run dev
+
+Open http://127.0.0.1:56550/ in your browser. Leave the terminal running.
+Use Ctrl+C to stop the site.
+
+For the office, open http://127.0.0.1:56550/login
+Local owner account     admin@nationalsnowremoval.ca    snow-admin-2026
+Local customer account  demo@example.com                demo1234
+
+These logins are for a local demonstration only. Use sample information.
+See README.md before connecting a live database, email or website.

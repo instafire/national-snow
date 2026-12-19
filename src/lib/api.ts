@@ -41,11 +41,14 @@ export function errorMessage(err: unknown): string {
 
 export async function api<T = any>(
   path: string,
-  opts?: { method?: string; body?: unknown; signal?: AbortSignal }
+  opts?: { method?: string; body?: unknown; signal?: AbortSignal },
 ): Promise<T> {
   const res = await fetch(path, {
     method: opts?.method ?? "GET",
-    headers: opts?.body !== undefined ? { "Content-Type": "application/json", Accept: "application/json" } : { Accept: "application/json" },
+    headers:
+      opts?.body !== undefined
+        ? { "Content-Type": "application/json", Accept: "application/json" }
+        : { Accept: "application/json" },
     body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
     credentials: "same-origin",
     signal: opts?.signal,
@@ -139,8 +142,14 @@ export function useSession() {
   }, [refresh]);
 
   const logout = useCallback(async () => {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch {
+      window.alert("Sign out failed. Check your connection and try again.");
+      return false;
+    }
     setUser(null);
+    return true;
   }, []);
 
   return { user, loading, refresh, logout };

@@ -1,13 +1,13 @@
+import { testOperations } from "./operations";
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
+const originalAdmin = process.env.ADMIN_EMAIL;
+delete process.env.ADMIN_EMAIL;
+const prevMail = process.env.SMTP_URL;
+delete process.env.SMTP_URL;
 const previousDatabasePath = process.env.NATIONAL_SNOW_DB_PATH;
 const previousNodeEnv = process.env.NODE_ENV;
 const previousAdminPassword = process.env.ADMIN_PASSWORD;
-const testDirectory = mkdtempSync(join(tmpdir(), "national-snow-seed-test-"));
-process.env.NATIONAL_SNOW_DB_PATH = join(testDirectory, "test.db");
+process.env.NATIONAL_SNOW_DB_PATH = ":memory:";
 
 const { db, seedIfEmpty } = await import("../src/server/db");
 
@@ -27,8 +27,9 @@ function count(table: string): number {
 }
 
 afterAll(() => {
+  if (originalAdmin) process.env.ADMIN_EMAIL = originalAdmin;
+  if (prevMail) process.env.SMTP_URL = prevMail;
   db.close();
-  rmSync(testDirectory, { recursive: true, force: true });
 
   if (previousDatabasePath === undefined) delete process.env.NATIONAL_SNOW_DB_PATH;
   else process.env.NATIONAL_SNOW_DB_PATH = previousDatabasePath;
@@ -95,7 +96,9 @@ test("production requires a strong bootstrap secret while development fixtures r
   expect(count("quotes")).toBe(4);
   expect(count("alerts")).toBe(2);
 
-  const devAdmin = db.query("SELECT password_hash FROM users WHERE email = ?").get("admin@nationalsnowremoval.ca") as {
+  const devAdmin = db
+    .query("SELECT password_hash FROM users WHERE email = ?")
+    .get("admin@nationalsnowremoval.ca") as {
     password_hash: string;
   };
   const demo = db.query("SELECT password_hash FROM users WHERE email = ?").get("demo@example.com") as {
@@ -105,11 +108,12 @@ test("production requires a strong bootstrap secret while development fixtures r
   expect(await Bun.password.verify("demo1234", demo.password_hash)).toBe(true);
 
   const { default: api } = await import("../src/server/api");
-  const login = () => api.request("/auth/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "admin@nationalsnowremoval.ca", password: "snow-admin-2026" }),
-  });
+  const login = () =>
+    api.request("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "admin@nationalsnowremoval.ca", password: "snow-admin-2026" }),
+    });
 
   const developmentLogin = await login();
   expect(developmentLogin.status).toBe(200);
@@ -119,4 +123,13 @@ test("production requires a strong bootstrap secret while development fixtures r
   const productionLogin = await login();
   expect(productionLogin.status).toBe(200);
   expect(productionLogin.headers.get("set-cookie")).toContain("Secure");
+});
+
+testOperations(async () => {
+  clearDatabase();
+  process.env.NODE_ENV = "development";
+  delete process.env.ADMIN_PASSWORD;
+  seedIfEmpty();
+  const { default: api } = await import("../src/server/api");
+  return { api, db };
 });

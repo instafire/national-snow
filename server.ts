@@ -1,29 +1,38 @@
 import { serveStatic } from "hono/bun";
-import type { ViteDevServer } from "vite";
-import { createServer as createViteServer } from "vite";
 import config from "./zosite.json";
 import { Hono } from "hono";
 import api from "./src/server/api";
+import { drainOutbox, mailEnabled } from "./src/server/mail";
+import { db } from "./src/server/db";
 
 // AI agents: read README.md for navigation and contribution guidance.
 type Mode = "development" | "production";
 const app = new Hono();
 
-app.route("/api", api);
-
-
-const mode: Mode =
-  process.env.NODE_ENV === "production" ? "production" : "development";
-
-/**
- * Add any API routes here.
- */
-app.get("/api/hello-zo", (c) => c.json({ msg: "Hello from Zo" }));
-
+const mode: Mode = process.env.NODE_ENV === "production" ? "production" : "development";
 if (mode === "production") {
+  const admin = db.query("SELECT password_hash FROM users WHERE role='admin'").get() as {
+    password_hash: string;
+  } | null;
+  if (!admin || Bun.password.verifySync("snow-admin-2026", admin.password_hash))
+    throw Error("Set a private ADMIN_PASSWORD before launch and use a production database.");
+  if (db.query("SELECT 1 FROM users WHERE email IN ('demo@example.com','fab@example.com')").get())
+    throw Error("Use a separate database without development accounts.");
+}
+if (mailEnabled) setInterval(() => void drainOutbox(), 15000).unref();
+
+app.use("*", async (c, next) => {
+  await next();
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("X-Frame-Options", "SAMEORIGIN");
+  if (c.req.path.startsWith("/api/")) c.header("Cache-Control", "private, no-store");
+});
+app.route("/api", api);
+app.all("/api/*", (c) => c.json({ error: "Unknown endpoint" }, 404));
+
+if (mode === "production" || process.env.NS_API_ONLY !== "true") {
   configureProduction(app);
-} else {
-  await configureDevelopment(app);
 }
 
 /**
@@ -37,7 +46,13 @@ const port = process.env.PORT
     ? (config.publish?.published_port ?? config.local_port)
     : config.local_port;
 
-export default { fetch: app.fetch, port, idleTimeout: 255 };
+export default {
+  fetch: app.fetch,
+  port,
+  hostname: process.env.HOST || (mode === "production" ? "0.0.0.0" : "127.0.0.1"),
+  maxRequestBodySize: 8 * 1024 * 1024,
+  idleTimeout: 255,
+};
 
 /**
  * Configure routing for production builds.
@@ -47,90 +62,10 @@ export default { fetch: app.fetch, port, idleTimeout: 255 };
  * - Falls back to `index.html` for any other GET so the SPA router can resolve the request.
  */
 function configureProduction(app: Hono) {
-  app.use("/assets/*", serveStatic({ root: "./dist" }));
   app.get("/favicon.ico", (c) => c.redirect("/favicon.svg", 302));
-  app.use(async (c, next) => {
-    if (c.req.method !== "GET") return next();
-
-    const path = c.req.path;
-    if (path.startsWith("/api/") || path.startsWith("/assets/")) return next();
-
-    const file = Bun.file(`./dist${path}`);
-    if (await file.exists()) {
-      const stat = await file.stat();
-      if (stat && !stat.isDirectory()) {
-        return new Response(file);
-      }
-    }
-
+  app.use("*", serveStatic({ root: "./dist" }));
+  app.get("*", async (c, next) => {
+    if (c.req.path.includes(".")) return c.notFound();
     return serveStatic({ path: "./dist/index.html" })(c, next);
   });
-}
-
-/**
- * Configure routing for development builds.
- *
- * - Boots Vite in middleware mode for transforms.
- * - Static files from `public/` are served at root paths (matching Vite convention).
- * - Mirrors production routing semantics so SPA routes behave consistently.
- */
-async function configureDevelopment(app: Hono): Promise<ViteDevServer> {
-  const vite = await createViteServer({
-    server: { middlewareMode: true, hmr: false, ws: false },
-    appType: "custom",
-  });
-
-  app.use("*", async (c, next) => {
-    if (c.req.path.startsWith("/api/")) return next();
-    if (c.req.path === "/favicon.ico") return c.redirect("/favicon.svg", 302);
-
-    const url = c.req.path;
-    try {
-      if (url === "/" || url === "/index.html") {
-        let template = await Bun.file("./index.html").text();
-        template = await vite.transformIndexHtml(url, template);
-        return c.html(template, {
-          headers: { "Cache-Control": "no-store, must-revalidate" },
-        });
-      }
-
-      const publicFile = Bun.file(`./public${url}`);
-      if (await publicFile.exists()) {
-        const stat = await publicFile.stat();
-        if (stat && !stat.isDirectory()) {
-          return new Response(publicFile, {
-            headers: { "Cache-Control": "no-store, must-revalidate" },
-          });
-        }
-      }
-
-      let result;
-      try {
-        result = await vite.transformRequest(url);
-      } catch {
-        result = null;
-      }
-
-      if (result) {
-        return new Response(result.code, {
-          headers: {
-            "Content-Type": "application/javascript",
-            "Cache-Control": "no-store, must-revalidate",
-          },
-        });
-      }
-
-      let template = await Bun.file("./index.html").text();
-      template = await vite.transformIndexHtml("/", template);
-      return c.html(template, {
-        headers: { "Cache-Control": "no-store, must-revalidate" },
-      });
-    } catch (error) {
-      vite.ssrFixStacktrace(error as Error);
-      console.error(error);
-      return c.text("Internal Server Error", 500);
-    }
-  });
-
-  return vite;
 }

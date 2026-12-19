@@ -69,13 +69,16 @@ export function useConditions() {
         if (alive) setData(d);
       })
       .catch(() => {});
-    const t = setInterval(() => {
-      api<Conditions>("/api/conditions")
-        .then((d) => {
-          if (alive) setData(d);
-        })
-        .catch(() => {});
-    }, 5 * 60 * 1000);
+    const t = setInterval(
+      () => {
+        api<Conditions>("/api/conditions")
+          .then((d) => {
+            if (alive) setData(d);
+          })
+          .catch(() => {});
+      },
+      5 * 60 * 1000,
+    );
     return () => {
       alive = false;
       clearInterval(t);
@@ -102,7 +105,10 @@ export function useSiteStats() {
 }
 
 export function useReviews() {
-  const [data, setData] = useState<{ reviews: Review[]; summary: { count: number; average: number | null } } | null>(null);
+  const [data, setData] = useState<{
+    reviews: Review[];
+    summary: { count: number; average: number | null };
+  } | null>(null);
   useEffect(() => {
     let alive = true;
     api<{ reviews: Review[]; summary: { count: number; average: number | null } }>("/api/site/reviews")
@@ -119,7 +125,7 @@ export function useReviews() {
 
 /** Respect the OS "reduce motion" setting for scroll-driven and looping animation. */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     setReduced(mq.matches);

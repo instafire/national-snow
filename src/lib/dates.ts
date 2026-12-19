@@ -27,7 +27,9 @@ export function fmtDate(value: string | null | undefined, withTime = false): str
   const d = parse(value);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleString("en-CA", {
+    timeZone: value.length === 10 ? "UTC" : "America/Toronto",
     month: "short",
+    year: "numeric",
     day: "numeric",
     ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
   });
@@ -36,4 +38,28 @@ export function fmtDate(value: string | null | undefined, withTime = false): str
 /** Whole minutes since a timestamp, floored at zero so clock skew never reads "-3 min ago". */
 export function minutesSince(value: string): number {
   return Math.max(0, Math.round((Date.now() - parse(value).getTime()) / 60000));
+}
+const eastern = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Toronto",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+/** Toronto wall clock for datetime-local inputs regardless of operator location. */
+export function localTime(value?: string | null) {
+  if (!value) return "";
+  const instant = parse(value);
+  return isNaN(+instant) ? "" : eastern.format(instant).replace(" ", "T");
+}
+/** Round-trip both Eastern offsets. A skipped or ambiguous clock time needs correction. */
+export function scheduleUtc(wall: string) {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(wall)) return null;
+  const matches = ["-04:00", "-05:00"].map((s) => wall + s).filter((s) => localTime(s) === wall);
+  return matches.length === 1 ? new Date(matches[0]).toISOString().slice(0, 19).replace("T", " ") : null;
+}
+export function todayInToronto() {
+  return localTime(new Date().toISOString()).slice(0, 10);
 }

@@ -22,7 +22,7 @@ export default defineConfig({
   server: {
     port: process.env.PORT ? parseInt(process.env.PORT, 10) : 5173,
     strictPort: true,
-    hmr: false,
+    fs: { deny: [".env", ".env.*", "**/*.{crt,pem}", "**/.git/**", "**/data/**", "**/*.db*"] },
   },
   build: {
     outDir: "dist",

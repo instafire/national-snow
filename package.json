@@ -1,13 +1,13 @@
 {
-  "name": "zo-site",
+  "name": "national-snow",
   "type": "module",
   "scripts": {
-    "clear-cache": "rm -rf node_modules/.vite",
-    "dev": "bun run clear-cache && NODE_ENV=development bun run --hot server.ts",
-    "build": "bun run clear-cache && vite build",
+    "dev": "NODE_ENV=development bun run tools/dev.ts",
+    "build": "vite build",
     "test": "bun test",
+    "qa": "bun .qa/mail.ts && bun run build && node .qa/flows.mjs",
     "prod": "bun run build && NODE_ENV=production bun run server.ts",
-    "preview": "bun run vite preview"
+    "preview": "bun run build && NODE_ENV=development bun run server.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -15,7 +15,12 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@rollup/rollup-win32-x64-msvc": "^4.62.4",
+    "@fontsource-variable/azeret-mono": "^5.3.1",
+    "@fontsource-variable/caveat": "^5.3.1",
+    "@fontsource-variable/onest": "^5.3.2",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@fontsource/pinyon-script": "^5.3.1",
+    "@fontsource/young-serif": "^5.3.1",
     "@tabler/icons-react": "^3.35.0",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.1.17",
@@ -29,6 +34,7 @@
     "marked": "^17.0.1",
     "motion": "^12.43.0",
     "next-themes": "^0.4.6",
+    "nodemailer": "^10.6.6",
     "react": "^19.2.0",
     "react-aria-components": "^1.19.0",
     "react-dom": "^19.2.0",
@@ -36,6 +42,7 @@
     "recharts": "^3.8.0",
     "reveal.js": "^5.2.1",
     "shadcn": "^4.12.0",
+    "sharp": "^0.35.6",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.17",
@@ -45,8 +52,10 @@
   },
   "devDependencies": {
     "@types/bun": "1.2.21",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "playwright-core": "^1.66.0",
     "typescript": "^5.9.3"
   }
 }

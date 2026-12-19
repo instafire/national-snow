@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -41,26 +41,94 @@ import { ICE, NAVY } from "@/lib/brand";
 import { fmtDate } from "@/lib/dates";
 import { useDocumentHead } from "@/lib/head";
 
+import { StormRun, RouteExport } from "@/components/storm-run";
+import {
+  ContractForm,
+  QuoteForm,
+  PropertyForm,
+  ContactForm,
+  JobForm,
+  FilterBar,
+  Subscribers,
+} from "@/components/office";
+import { CITY_MAPS } from "@/lib/city-maps";
+import { todayInToronto, localTime } from "@/lib/dates";
 
-type Quote = {
-  id: number; name: string | null; email: string; phone: string | null; address: string | null;
-  city: string | null; property_type: string | null; service: string | null; message: string | null;
-  status: QuoteStatus; admin_notes: string | null; created_at: string;
+export type Quote = {
+  id: number;
+  name: string | null;
+  email: string;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  property_type: string | null;
+  service: string | null;
+  message: string | null;
+  price_cents: number | null;
+  user_id: number | null;
+  status: QuoteStatus;
+  admin_notes: string | null;
+  created_at: string;
 };
-type Customer = {
-  id: number; name: string; email: string; phone: string | null; created_at: string;
-  properties: { id: number; label: string; address: string; city: string; property_type: string }[];
-  contracts: { id: number; property_id: number; plan: string; season: string; trigger_cm: number; response_hrs: number; status: string; price_cents: number; start_date: string | null; end_date: string | null; property_address: string | null }[];
+export type Customer = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  created_at: string;
+  properties: {
+    id: number;
+    label: string;
+    address: string;
+    city: string;
+    property_type: string;
+    notes: string | null;
+  }[];
+  contracts: {
+    id: number;
+    property_id: number;
+    plan: string;
+    season: string;
+    trigger_cm: number;
+    response_hrs: number;
+    status: string;
+    price_cents: number | null;
+    start_date: string | null;
+    end_date: string | null;
+    property_address: string | null;
+  }[];
 };
-type Job = {
-  id: number; service: string; status: JobStatus;
-  crew: string | null; scheduled_for: string | null; cleared_at: string | null;
-  photo_url: string | null; gps_note: string | null; created_at: string;
-  customer_name: string; customer_email: string; label: string; address: string; city: string;
+export type Job = {
+  notes: string | null;
+  crew_notes: string | null;
+  customer_phone: string | null;
+  id: number;
+  service: string;
+  status: JobStatus;
+  crew: string | null;
+  scheduled_for: string | null;
+  cleared_at: string | null;
+  photo_url: string | null;
+  gps_note: string | null;
+  created_at: string;
+  customer_name: string;
+  customer_email: string;
+  label: string;
+  address: string;
+  city: string;
 };
-type AlertItem = { id: number; title: string; message: string; severity: string; created_at: string };
+type AlertItem = {
+  city: string | null;
+  id: number;
+  title: string;
+  message: string;
+  severity: string;
+  created_at: string;
+};
 type PendingReset = { user_id: number; name: string; email: string; created_at: string; url: string };
 type Overview = {
+  counts: { requestedJobs: number; enRoute: number };
+  mailEnabled: boolean;
   stats: { customers: number; properties: number; activeContracts: number; jobsToday: number; newQuotes: number };
   recentVisits: (Job & { customer_name: string })[];
   recentQuotes: Quote[];
@@ -73,9 +141,19 @@ const TABS = [
   { id: "customers", label: "Customers", icon: Users },
   { id: "jobs", label: "Dispatch & jobs", icon: Truck },
   { id: "alerts", label: "Alerts", icon: Bell },
+  { id: "subscribers", label: "Subscribers", icon: Users },
 ] as const;
 
-const PROOF_PHOTOS = ["/images/driveway-after.webp", "/images/work-1.webp", "/images/work-2.webp", "/images/work-3.webp", "/images/hero-day.webp"];
+function matches(search: string, ...items: unknown[]) {
+  return items.join(" ").toLowerCase().includes(search.trim().toLowerCase());
+}
+async function encodePhoto(file: File) {
+  if (file.size > 5242880) throw Error("Choose a JPEG, PNG or WebP image under 5 MB.");
+  const binary = await new Response(file).bytes();
+  let data = "";
+  for (let i = 0; i < binary.length; i += 8192) data += String.fromCharCode(...binary.slice(i, i + 8192));
+  return btoa(data);
+}
 
 /** Quote forms only require an email, so `name` really can be empty. */
 function quoteName(q: Quote) {
@@ -94,11 +172,20 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-const inputCls = "w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-neutral-400";
+const inputCls =
+  "w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-neutral-400";
 
 const PROPERTY_TYPES = ["residential", "commercial", "industrial", "institutional"] as const;
 
-const BLANK_CUSTOMER = { name: "", email: "", phone: "", label: "Home", address: "", city: "", property_type: "residential" };
+const BLANK_CUSTOMER = {
+  name: "",
+  email: "",
+  phone: "",
+  label: "Home",
+  address: "",
+  city: "",
+  property_type: "residential",
+};
 const BLANK_PROPERTY = { label: "Home", address: "", city: "", property_type: "residential", notes: "" };
 const BLANK_CONTRACT = {
   property_id: "",
@@ -145,17 +232,28 @@ function LinkHandoff({ title, url, onDone }: { title: string; url: string; onDon
           <div>
             <p className="text-sm font-semibold">{title}</p>
             <p className="mt-0.5 text-xs text-neutral-500">
-              Confirm who you're talking to before you send this — it sets their password without
-              asking for the old one. It works once, then it's dead.
+              Confirm who you're talking to before you send this — it sets their password without asking for the
+              old one. It works once, then it's dead.
             </p>
           </div>
         </div>
-        <button type="button" onClick={onDone} aria-label="Dismiss link" className="-m-1 rounded-full p-1 text-neutral-400 hover:bg-black/5 hover:text-neutral-700">
+        <button
+          type="button"
+          onClick={onDone}
+          aria-label="Dismiss link"
+          className="-m-1 rounded-full p-1 text-neutral-400 hover:bg-black/5 hover:text-neutral-700"
+        >
           <X className="size-4" />
         </button>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <input id="handoff-url" readOnly value={url} onFocus={(e) => e.target.select()} className={`${inputCls} font-mono2 min-w-0 flex-1 text-[11px]`} />
+        <input
+          id="handoff-url"
+          readOnly
+          value={url}
+          onFocus={(e) => e.target.select()}
+          className={`${inputCls} font-mono2 min-w-0 flex-1 text-[11px]`}
+        />
         <button
           type="button"
           onClick={copy}
@@ -218,6 +316,9 @@ function SubmitRow({ busy, label }: { busy: boolean; label: string }) {
 export default function Admin() {
   const { user, loading, logout } = useSession();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [tab]);
   const isAdmin = !!user && user.role === "admin";
   useDocumentHead({ title: "Admin console", path: "/admin", noindex: true });
 
@@ -230,6 +331,15 @@ export default function Admin() {
   const jobsL = useLoader<{ jobs: Job[] }>(gate("/api/admin/jobs"));
   const alertsL = useLoader<{ alerts: AlertItem[] }>(gate("/api/admin/alerts"));
 
+  const [quoteSearch, setQuoteSearch] = useState("");
+  const [quoteFilter, setQuoteFilter] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [jobSearch, setJobSearch] = useState("");
+  const [jobFilter, setJobFilter] = useState("");
+  const [day, setDay] = useState("");
+  const [conversion, setConversion] = useState<number | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const currentCustomer = useRef<number | null>(null);
   const overview = overviewL.data;
   const quotes = quotesL.data?.quotes ?? null;
   const customers = customersL.data?.customers ?? null;
@@ -240,8 +350,14 @@ export default function Admin() {
   /** Keeps the id so "Try again" can retry the customer that actually failed. */
   const [customerError, setCustomerError] = useState<{ id: number; message: string } | null>(null);
 
-  const [jobForm, setJobForm] = useState({ property_id: "", service: "Plow + shovel visit", crew: "Route 6 — Marc's crew", scheduled_for: "" });
-  const [alertForm, setAlertForm] = useState({ title: "", message: "", severity: "info" });
+  const [jobForm, setJobForm] = useState({
+    property_id: "",
+    service: "Plow + shovel visit",
+    crew: "",
+    notes: "",
+    scheduled_for: "",
+  });
+  const [alertForm, setAlertForm] = useState({ city: "", email: false, title: "", message: "", severity: "info" });
   const [closingJob, setClosingJob] = useState<number | null>(null);
   const [closeout, setCloseout] = useState({ photo: "", note: "" });
   const [busy, setBusy] = useState(false);
@@ -273,6 +389,22 @@ export default function Admin() {
   const loadJobs = jobsL.reload;
   const loadAlerts = alertsL.reload;
 
+  useEffect(() => {
+    if (!isAdmin) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !document.activeElement?.matches("input,textarea,select")) {
+        loadOverview();
+        loadJobs();
+        loadQuotes();
+      }
+    };
+    const interval = setInterval(refresh, 30000);
+    return () => clearInterval(interval);
+  }, [isAdmin, loadJobs, loadQuotes, loadOverview]);
+
+  useEffect(() => {
+    if (handoff) document.getElementById("handoff-url")?.scrollIntoView({ block: "center" });
+  }, [handoff]);
   if (loading || !isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f4efe4]">
@@ -301,11 +433,14 @@ export default function Admin() {
   async function setQuoteStatus(id: number, status: QuoteStatus) {
     await write(async () => {
       await api(`/api/admin/quotes/${id}`, { method: "PATCH", body: { status } });
-      loadQuotes(); loadOverview();
+      loadQuotes();
+      loadOverview();
     });
   }
 
   async function openCustomer(id: number) {
+    currentCustomer.current = id;
+    setSelectedCustomer(null);
     setCustomerError(null);
     // Fold the create forms away when switching customers, or a half-typed property would
     // silently be filed against whoever was clicked next.
@@ -315,8 +450,15 @@ export default function Admin() {
     setNewContract(BLANK_CONTRACT);
     try {
       const d = await api<{ customer: Customer; visits: Job[] }>(`/api/admin/customers/${id}`);
-      setSelectedCustomer({ ...d.customer, visits: d.visits });
+      if (currentCustomer.current === id) {
+        setSelectedCustomer({ ...d.customer, visits: d.visits });
+        if (innerWidth < 1024)
+          requestAnimationFrame(() =>
+            document.getElementById("customer-details")?.scrollIntoView({ block: "start" }),
+          );
+      }
     } catch (err) {
+      if (currentCustomer.current !== id) return;
       setSelectedCustomer(null);
       setCustomerError({ id, message: errorMessage(err) });
     }
@@ -325,7 +467,7 @@ export default function Admin() {
   /** Refetch the selected customer without resetting the forms around it. */
   async function refreshCustomer(id: number) {
     const d = await api<{ customer: Customer; visits: Job[] }>(`/api/admin/customers/${id}`);
-    setSelectedCustomer({ ...d.customer, visits: d.visits });
+    if (currentCustomer.current === id) setSelectedCustomer({ ...d.customer, visits: d.visits });
   }
 
   async function createCustomer(e: React.FormEvent) {
@@ -334,6 +476,7 @@ export default function Admin() {
       const res = await api<{ id: number; setupUrl: string }>("/api/admin/customers", {
         method: "POST",
         body: {
+          quote_id: conversion,
           name: newCustomer.name,
           email: newCustomer.email,
           phone: newCustomer.phone || null,
@@ -345,11 +488,14 @@ export default function Admin() {
         },
       });
       setHandoff({ title: `Setup link for ${newCustomer.name}`, url: res.setupUrl });
+      setConversion(null);
+      loadQuotes();
       setNewCustomer(BLANK_CUSTOMER);
       setNewCustomerOpen(false);
       loadCustomers();
       loadOverview();
       await openCustomer(res.id);
+      requestAnimationFrame(() => document.getElementById("handoff-url")?.scrollIntoView({ block: "center" }));
     }, "Customer created");
   }
 
@@ -409,27 +555,79 @@ export default function Admin() {
       await api(`/api/admin/contracts/${contractId}`, { method: "PATCH", body: patch });
       // refreshCustomer, not openCustomer: this fires on blur, and openCustomer folds the create
       // forms away — tabbing out of a contract field would have wiped a half-typed new one.
+      loadOverview();
+      loadCustomers();
       if (selectedCustomer) await refreshCustomer(selectedCustomer.id);
     }, "Contract saved");
   }
 
+  function editRecord(path: string, body: Record<string, unknown>) {
+    void write(async () => {
+      await api("/api/admin/" + path, { method: "PATCH", body });
+      loadCustomers();
+      loadJobs();
+      loadOverview();
+      loadQuotes();
+      if (selectedCustomer) await refreshCustomer(selectedCustomer.id);
+    }, "Changes saved");
+  }
+  function convertQuote(q: Quote) {
+    const existing = customers?.find((c) => c.id === q.user_id || c.email.toLowerCase() === q.email.toLowerCase());
+    setCustomerSearch("");
+    setTab("customers");
+    setNewCustomerOpen(!existing);
+    setConversion(existing ? null : q.id);
+    if (existing) {
+      void openCustomer(existing.id);
+    } else {
+      setSelectedCustomer(null);
+      setNewCustomer({
+        ...BLANK_CUSTOMER,
+        name: q.name || "",
+        email: q.email,
+        phone: q.phone || "",
+        address: q.address || "",
+        city: q.city || "",
+        property_type: q.property_type || "residential",
+        label: q.property_type === "residential" ? "Home" : "Site",
+      });
+    }
+    window.scrollTo(0, 0);
+  }
   async function createJob(e: React.FormEvent) {
     e.preventDefault();
     if (!jobForm.property_id) return;
     await write(async () => {
       await api("/api/admin/jobs", {
         method: "POST",
-        body: { ...jobForm, property_id: Number(jobForm.property_id), scheduled_for: jobForm.scheduled_for || null },
+        body: {
+          ...jobForm,
+          property_id: Number(jobForm.property_id),
+          scheduled_for: jobForm.scheduled_for || null,
+        },
       });
-      setJobForm({ ...jobForm, scheduled_for: "" });
-      loadJobs(); loadOverview();
+      setJobForm({ ...jobForm, property_id: "", notes: "", scheduled_for: "" });
+      loadJobs();
+      loadOverview();
     }, "Job created");
   }
 
-  async function setJobStatus(id: number, status: JobStatus, extra?: { photo_url?: string | null; gps_note?: string | null }) {
+  async function setJobStatus(
+    id: number,
+    status: JobStatus,
+    extra?: { photo_url?: string | null; gps_note?: string | null },
+  ) {
+    if (status === "cancelled" && !confirm("Cancel this visit?")) return;
+    if (
+      jobs?.find((j) => j.id === id)?.status === "cleared" &&
+      !confirm("Reopening removes the completion record and photo. Continue?")
+    )
+      return;
     await write(async () => {
       await api(`/api/admin/jobs/${id}`, { method: "PATCH", body: { status, ...extra } });
-      loadJobs(); loadOverview();
+      setClosingJob(null);
+      loadJobs();
+      loadOverview();
     });
   }
 
@@ -444,11 +642,12 @@ export default function Admin() {
         method: "PATCH",
         body: {
           status: "cleared",
-          photo_url: closeout.photo.trim() || null,
+          photo: file ? await encodePhoto(file) : closeout.photo ? undefined : null,
           gps_note: closeout.note.trim() || null,
         },
       });
-      loadJobs(); loadOverview();
+      loadJobs();
+      loadOverview();
       setClosingJob(null);
       setCloseout({ photo: "", note: "" });
     }, "Visit closed out");
@@ -457,26 +656,38 @@ export default function Admin() {
   async function postAlert(e: React.FormEvent) {
     e.preventDefault();
     if (!alertForm.title.trim() || !alertForm.message.trim()) return;
-    await write(async () => {
-      await api("/api/admin/alerts", { method: "POST", body: alertForm });
-      setAlertForm({ title: "", message: "", severity: "info" });
-      loadAlerts();
-    }, "Alert sent to all customers");
+    if (
+      alertForm.email &&
+      !confirm("Send this regional alert to all storm email subscribers and post it to the portal?")
+    )
+      return;
+    await write(
+      async () => {
+        await api("/api/admin/alerts", { method: "POST", body: alertForm });
+        setAlertForm({ city: "", email: false, title: "", message: "", severity: "info" });
+        loadAlerts();
+      },
+      alertForm.email ? "Alert posted and email queued" : "Portal alert posted",
+    );
   }
 
+  const visibleJobs =
+    jobs?.filter(
+      (j) =>
+        (!jobFilter || j.status === jobFilter) &&
+        (!day || localTime(j.cleared_at || j.scheduled_for || j.created_at).startsWith(day)) &&
+        matches(jobSearch, j.service, j.customer_name, j.city, j.address, j.crew, j.id),
+    ) ?? null;
   const allProperties = (customers ?? []).flatMap((c) =>
-    c.properties.map((p) => ({ id: p.id, label: `${c.name} — ${p.address}, ${p.city}` }))
+    c.properties.map((p) => ({ id: p.id, label: `${c.name} — ${p.address}, ${p.city}` })),
   );
 
   return (
-    <main className="min-h-screen bg-[#f4efe4] text-neutral-900">
+    <main className="portal min-h-screen bg-[#f4efe4] text-neutral-900">
       <header className="sticky top-0 z-40 border-b border-black/5 bg-[#0d1726] text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <a href="/" className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-lg text-white" style={{ background: ICE }}>
-              <Snowflake className="size-4" />
-            </span>
-            <span className="font-display text-lg font-semibold">National Snow</span>
+            <img src="/images/brand/logo-white.webp" alt="National Snow Removal" className="w-28" />
             <span className="font-mono2 rounded-full bg-white/10 px-2.5 py-1 text-[9px] uppercase tracking-[0.2em] text-white/70 ring-1 ring-white/15">
               Admin console
             </span>
@@ -486,7 +697,9 @@ export default function Admin() {
               <ShieldCheck className="size-4" style={{ color: "#8cc2ff" }} /> {user.name}
             </span>
             <button
-              onClick={async () => { await logout(); window.location.href = "/"; }}
+              onClick={async () => {
+                if (await logout()) window.location.href = "/";
+              }}
               className="font-mono2 flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-2 text-[11px] uppercase tracking-[0.16em] text-white/80 ring-1 ring-white/15 hover:bg-white/15"
             >
               <LogOut className="size-3.5" /> Sign out
@@ -496,11 +709,38 @@ export default function Admin() {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="portal-head mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="font-mono2 text-xs uppercase tracking-widest text-slate-600">
+              Toronto · {fmtDate(todayInToronto())}
+            </p>
+            <h1 className="font-display mt-1 text-3xl">Operations</h1>
+          </div>
+          <button
+            className="rounded-xl bg-slate-900 px-4 py-3 text-sm text-white"
+            onClick={() => {
+              setJobFilter("");
+              setDay("");
+              setJobSearch("");
+              setTab("jobs");
+            }}
+          >
+            <Truck className="mr-2 inline size-4" />
+            Dispatch a crew
+          </button>
+        </div>
         <nav className="mb-8 flex gap-1.5 overflow-x-auto rounded-2xl bg-white p-1.5 ring-1 ring-black/5">
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              aria-current={tab === t.id ? "page" : undefined}
+              onClick={() => {
+                setTab(t.id);
+                if (t.id === "jobs") {
+                  setDay("");
+                  setJobFilter("");
+                }
+              }}
               className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-medium transition ${
                 tab === t.id ? "text-white shadow" : "text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
               }`}
@@ -509,7 +749,10 @@ export default function Admin() {
               <t.icon className="size-4" />
               {t.label}
               {t.id === "quotes" && quotes && quotes.filter((q) => q.status === "new").length > 0 && (
-                <span className="flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ background: ICE }}>
+                <span
+                  className="flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  style={{ background: ICE }}
+                >
                   {quotes.filter((q) => q.status === "new").length}
                 </span>
               )}
@@ -528,6 +771,7 @@ export default function Admin() {
           </div>
         )}
 
+        {tab === "subscribers" && <Subscribers />}
         {tab === "overview" && (
           <LoadState
             loading={overviewL.loading}
@@ -537,103 +781,176 @@ export default function Admin() {
             loadingLabel="Loading today's numbers…"
           >
             {(ov) => (
-          <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {(
-                [
-                  ["Customers", ov.stats.customers, Users],
-                  ["Properties", ov.stats.properties, Building2],
-                  ["Active contracts", ov.stats.activeContracts, FileText],
-                  ["Jobs today", ov.stats.jobsToday, Truck],
-                  ["New quotes", ov.stats.newQuotes, Mail],
-                ] as [string, number, typeof Users][]
-              ).map(([label, value, Icon]) => (
-                <div key={label} className="rounded-2xl bg-white p-5 ring-1 ring-black/5">
-                  <Icon className="size-5" style={{ color: ICE }} />
-                  <p className="font-display mt-3 text-3xl">{value}</p>
-                  <p className="font-mono2 mt-1 text-[10px] uppercase tracking-[0.18em] text-neutral-400">{label}</p>
+              <div className="space-y-6">
+                <div className="metrics grid grid-cols-2 gap-3 lg:grid-cols-5">
+                  {(
+                    [
+                      ["Customers", ov.stats.customers, Users],
+                      ["Properties", ov.stats.properties, Building2],
+                      ["Active contracts", ov.stats.activeContracts, FileText],
+                      ["Jobs today", ov.stats.jobsToday, Truck],
+                      ["New quotes", ov.stats.newQuotes, Mail],
+                    ] as [string, number, typeof Users][]
+                  ).map(([label, value, Icon]) => (
+                    <button
+                      key={label}
+                      onClick={() => {
+                        if (label === "Jobs today") {
+                          setDay(todayInToronto());
+                          setJobFilter("");
+                          setJobSearch("");
+                          setTab("jobs");
+                        } else if (label === "New quotes") {
+                          setQuoteFilter("new");
+                          setQuoteSearch("");
+                          setTab("quotes");
+                        } else {
+                          setCustomerSearch("");
+                          setTab("customers");
+                        }
+                      }}
+                      className="rounded-2xl bg-white p-5 text-left ring-1 ring-black/5 hover:shadow-md"
+                    >
+                      <Icon className="size-5" style={{ color: ICE }} />
+                      <p className="font-display mt-3 text-3xl">{value}</p>
+                      <p className="font-mono2 mt-1 text-[10px] uppercase tracking-[0.18em] text-neutral-400">
+                        {label}
+                      </p>
+                    </button>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            {/*
+                <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-slate-900 p-5 text-sm text-white">
+                  <Truck size={20} />
+                  {(["requested", "en_route"] as const).map((s) => (
+                    <button
+                      className="rounded-full bg-white/10 px-4 py-2 hover:bg-white/20"
+                      key={s}
+                      onClick={() => {
+                        setJobFilter(s);
+                        setJobSearch("");
+                        setDay("");
+                        setTab("jobs");
+                      }}
+                    >
+                      {s === "requested"
+                        ? ov.counts.requestedJobs + " awaiting dispatch"
+                        : ov.counts.enRoute + " en route"}{" "}
+                      →
+                    </button>
+                  ))}
+                  <span className="ml-auto text-xs text-white/80">
+                    {ov.mailEnabled ? "Email configured" : "Manual email handoff"} · Refreshes every 30s
+                  </span>
+                </div>
+                {/*
               Password-help queue. Rendered only when it isn't empty, so on a normal morning the
               overview looks exactly as it did — but a customer who asked for a reset can't sit
               unnoticed either, because handing the link over is a human step here. See the
               comment on /auth/forgot in src/server/api.ts.
             */}
-            {ov.pendingResets.length > 0 && (
-              <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                <div className="flex items-center gap-2.5">
-                  <KeyRound className="size-4" style={{ color: ICE }} />
-                  <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
-                    Waiting on a password reset
-                  </p>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {ov.pendingResets.map((r) => (
-                    <div key={r.user_id} className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{r.name}</p>
-                        <p className="truncate text-xs text-neutral-400">{r.email} · asked {fmtDate(r.created_at, true)}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setHandoff({ title: `Password reset link for ${r.name}`, url: r.url })}
-                        className="font-mono2 shrink-0 rounded-full px-3.5 py-2 text-[11px] uppercase tracking-[0.14em] text-white"
-                        style={{ background: ICE }}
-                      >
-                        Get link
-                      </button>
+                {ov.pendingResets.length > 0 && (
+                  <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
+                    <div className="flex items-center gap-2.5">
+                      <KeyRound className="size-4" style={{ color: ICE }} />
+                      <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                        Waiting on a password reset
+                      </p>
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
+                    <div className="mt-4 space-y-3">
+                      {ov.pendingResets.map((r) => (
+                        <div
+                          key={r.user_id}
+                          className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">{r.name}</p>
+                            <p className="truncate text-xs text-neutral-400">
+                              {r.email} · asked {fmtDate(r.created_at, true)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setHandoff({ title: `Password reset link for ${r.name}`, url: r.url })}
+                            className="font-mono2 shrink-0 rounded-full px-3.5 py-2 text-[11px] uppercase tracking-[0.14em] text-white"
+                            style={{ background: ICE }}
+                          >
+                            Get link
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Recent jobs</p>
-                <div className="mt-4 space-y-3">
-                  {ov.recentVisits.slice(0, 5).map((v) => (
-                    <div key={v.id} className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{v.service} — {v.customer_name}</p>
-                        <p className="text-xs text-neutral-400">{v.address}, {v.city} · {fmtDate(v.scheduled_for ?? v.cleared_at ?? v.created_at, true)}</p>
-                      </div>
-                      <span className="font-mono2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: jobColors[v.status] }}>
-                        {v.status.replace("_", " ")}
-                      </span>
-                    </div>
-                  ))}
-                  {ov.recentVisits.length === 0 && (
-                    <p className="py-2 text-sm text-neutral-500">No jobs dispatched yet — create one from Dispatch &amp; jobs.</p>
-                  )}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Latest quote requests</p>
-                <div className="mt-4 space-y-3">
-                  {ov.recentQuotes.slice(0, 5).map((q) => (
-                    <div key={q.id} className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
-                          {quoteName(q)} — {q.service ?? "General"}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
+                    <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                      Recent jobs
+                    </p>
+                    <div className="mt-4 space-y-3">
+                      {ov.recentVisits.slice(0, 5).map((v) => (
+                        <div
+                          key={v.id}
+                          className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {v.service} — {v.customer_name}
+                            </p>
+                            <p className="text-xs text-neutral-400">
+                              {v.address}, {v.city} ·{" "}
+                              {fmtDate(v.scheduled_for ?? v.cleared_at ?? v.created_at, true)}
+                            </p>
+                          </div>
+                          <span
+                            className="font-mono2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
+                            style={{ background: jobColors[v.status] }}
+                          >
+                            {v.status.replace("_", " ")}
+                          </span>
+                        </div>
+                      ))}
+                      {ov.recentVisits.length === 0 && (
+                        <p className="py-2 text-sm text-neutral-500">
+                          No jobs dispatched yet — create one from Dispatch &amp; jobs.
                         </p>
-                        <p className="text-xs text-neutral-400">{q.city ?? "GTA"} · {fmtDate(q.created_at, true)}</p>
-                      </div>
-                      <span className="font-mono2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: quoteColors[q.status] }}>
-                        {q.status}
-                      </span>
+                      )}
                     </div>
-                  ))}
-                  {ov.recentQuotes.length === 0 && (
-                    <p className="py-2 text-sm text-neutral-500">Nothing in the inbox yet.</p>
-                  )}
+                  </div>
+                  <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
+                    <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                      Latest quote requests
+                    </p>
+                    <div className="mt-4 space-y-3">
+                      {ov.recentQuotes.slice(0, 5).map((q) => (
+                        <div
+                          key={q.id}
+                          className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-3 last:border-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {quoteName(q)} — {q.service ?? "General"}
+                            </p>
+                            <p className="text-xs text-neutral-400">
+                              {q.city ?? "GTA"} · {fmtDate(q.created_at, true)}
+                            </p>
+                          </div>
+                          <span
+                            className="font-mono2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
+                            style={{ background: quoteColors[q.status] }}
+                          >
+                            {q.status}
+                          </span>
+                        </div>
+                      ))}
+                      {ov.recentQuotes.length === 0 && (
+                        <p className="py-2 text-sm text-neutral-500">Nothing in the inbox yet.</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
             )}
           </LoadState>
         )}
@@ -649,74 +966,142 @@ export default function Admin() {
                 {quotes?.filter((q) => q.status === "new").length ?? 0} new
               </span>
             </div>
+            <FilterBar
+              label="Search name, number, address or service"
+              search={quoteSearch}
+              setSearch={setQuoteSearch}
+              status={quoteFilter}
+              setStatus={setQuoteFilter}
+              options={QUOTE_STATUSES}
+            />
             <LoadState
               loading={quotesL.loading}
               error={quotesL.error}
-              data={quotes}
+              data={
+                quotes?.filter(
+                  (q) =>
+                    (!quoteFilter || q.status === quoteFilter) &&
+                    matches(quoteSearch, q.name, q.email, q.address, q.city, q.phone, q.service, q.id),
+                ) ?? null
+              }
               reload={quotesL.reload}
               rows={3}
               isEmpty={(qs) => qs.length === 0}
-              empty={<EmptyBlock title="Inbox zero. Nice." hint="New requests from the site land here the moment someone submits the quote form." icon={Mail} />}
+              empty={
+                <EmptyBlock
+                  title="No matching quote requests"
+                  hint="New requests from the site land here the moment someone submits the quote form."
+                  icon={Mail}
+                />
+              }
             >
               {(qs) => (
                 <div className="space-y-4">
-            {qs.map((q) => (
-              <div key={q.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="text-lg font-semibold">
-                      {quoteName(q)}
-                      {!q.name?.trim() && (
-                        <span className="font-mono2 ml-2 align-middle text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">
-                          no name given
+                  {qs.map((q) => (
+                    <div key={q.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <p className="text-lg font-semibold">
+                            {quoteName(q)}
+                            {!q.name?.trim() && (
+                              <span className="font-mono2 ml-2 align-middle text-[10px] font-medium uppercase tracking-[0.14em] text-neutral-400">
+                                no name given
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-sm text-neutral-500">
+                            <a
+                              href={`mailto:${q.email}`}
+                              className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500"
+                            >
+                              {q.email}
+                            </a>
+                            {q.phone ? (
+                              <>
+                                {" · "}
+                                <a
+                                  href={`tel:${q.phone.replace(/[^\d+]/g, "")}`}
+                                  className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500"
+                                >
+                                  {q.phone}
+                                </a>
+                              </>
+                            ) : null}
+                          </p>
+                          {(q.address || q.city) && (
+                            <p className="mt-1 text-sm text-neutral-500">
+                              {q.address}
+                              {q.city ? `${q.address ? ", " : ""}${q.city}` : ""}
+                            </p>
+                          )}
+                        </div>
+                        <span
+                          className="font-mono2 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white"
+                          style={{ background: quoteColors[q.status] }}
+                        >
+                          {q.status}
                         </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {q.service && (
+                          <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">
+                            {q.service}
+                          </span>
+                        )}
+                        {q.property_type && (
+                          <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">
+                            {q.property_type}
+                          </span>
+                        )}
+                        <span className="font-mono2 rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-400">
+                          {fmtDate(q.created_at, true)}
+                        </span>
+                      </div>
+                      {q.message && (
+                        <p className="mt-3 rounded-xl bg-[#fdfaf3] p-4 text-sm text-neutral-700 ring-1 ring-black/5">
+                          {q.message}
+                        </p>
                       )}
-                    </p>
-                    <p className="text-sm text-neutral-500">
-                      <a href={`mailto:${q.email}`} className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500">
-                        {q.email}
-                      </a>
-                      {q.phone ? (
-                        <>
-                          {" · "}
-                          <a href={`tel:${q.phone.replace(/[^\d+]/g, "")}`} className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500">
-                            {q.phone}
-                          </a>
-                        </>
-                      ) : null}
-                    </p>
-                    {(q.address || q.city) && (
-                      <p className="mt-1 text-sm text-neutral-500">{q.address}{q.city ? `${q.address ? ", " : ""}${q.city}` : ""}</p>
-                    )}
-                  </div>
-                  <span className="font-mono2 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white" style={{ background: quoteColors[q.status] }}>
-                    {q.status}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {q.service && <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">{q.service}</span>}
-                  {q.property_type && <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-600">{q.property_type}</span>}
-                  <span className="font-mono2 rounded-full bg-neutral-100 px-3 py-1 text-[11px] text-neutral-400">{fmtDate(q.created_at, true)}</span>
-                </div>
-                {q.message && <p className="mt-3 rounded-xl bg-[#fdfaf3] p-4 text-sm text-neutral-700 ring-1 ring-black/5">{q.message}</p>}
-                <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={`Set status for ${quoteName(q)}`}>
-                  {QUOTE_STATUSES.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setQuoteStatus(q.id, s)}
-                      aria-pressed={q.status === s}
-                      title={QUOTE_STATUS_HINTS[s]}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                        q.status === s ? "text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-                      }`}
-                      style={q.status === s ? { background: quoteColors[s], outlineColor: quoteColors[s] } : { outlineColor: ICE }}
-                    >
-                      {s}
-                    </button>
+                      <div
+                        className="mt-4 flex flex-wrap gap-2"
+                        role="group"
+                        aria-label={`Set status for ${quoteName(q)}`}
+                      >
+                        {QUOTE_STATUSES.map((s) => (
+                          <button
+                            key={s}
+                            disabled={busy}
+                            onClick={() => setQuoteStatus(q.id, s)}
+                            aria-pressed={q.status === s}
+                            title={QUOTE_STATUS_HINTS[s]}
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                              q.status === s
+                                ? "text-white"
+                                : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                            }`}
+                            style={
+                              q.status === s
+                                ? { background: quoteColors[s], outlineColor: quoteColors[s] }
+                                : { outlineColor: ICE }
+                            }
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                      <QuoteForm
+                        q={q}
+                        busy={busy}
+                        onSave={(body) => editRecord("quotes/" + q.id, body)}
+                        existing={
+                          !!customers?.some(
+                            (c) => c.id === q.user_id || c.email.toLowerCase() === q.email.toLowerCase(),
+                          )
+                        }
+                        onConvert={() => convertQuote(q)}
+                      />
+                    </div>
                   ))}
-                </div>
-              </div>
-            ))}
                 </div>
               )}
             </LoadState>
@@ -736,19 +1121,39 @@ export default function Admin() {
               <Disclosure
                 open={newCustomerOpen}
                 onToggle={() => setNewCustomerOpen(!newCustomerOpen)}
-                label="Add a customer"
+                label={conversion ? "Create customer from #" + conversion + " and mark won" : "Add a customer"}
                 icon={UserPlus}
               >
                 <form onSubmit={createCustomer} className="space-y-3">
                   <Field label="Name">
-                    <input className={inputCls} value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} placeholder="Jordan Beaulieu" required />
+                    <input
+                      className={inputCls}
+                      value={newCustomer.name}
+                      onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })}
+                      placeholder="Jordan Beaulieu"
+                      required
+                    />
                   </Field>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Email">
-                      <input className={inputCls} type="email" value={newCustomer.email} onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })} placeholder="jordan@example.com" required />
+                      <input
+                        className={inputCls}
+                        readOnly={!!conversion}
+                        type="email"
+                        value={newCustomer.email}
+                        onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })}
+                        placeholder="jordan@example.com"
+                        required
+                      />
                     </Field>
                     <Field label="Phone (optional)">
-                      <input className={inputCls} type="tel" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} placeholder="(416) 555-0142" />
+                      <input
+                        className={inputCls}
+                        type="tel"
+                        value={newCustomer.phone}
+                        onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })}
+                        placeholder="(416) 555-0142"
+                      />
                     </Field>
                   </div>
 
@@ -766,68 +1171,125 @@ export default function Admin() {
                     First property — optional
                   </p>
                   <Field label="Street address">
-                    <input className={inputCls} value={newCustomer.address} onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })} placeholder="42 Maplewood Dr" />
+                    <input
+                      className={inputCls}
+                      value={newCustomer.address}
+                      onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })}
+                      placeholder="42 Maplewood Dr"
+                    />
                   </Field>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <Field label="City">
-                      <input className={inputCls} value={newCustomer.city} onChange={(e) => setNewCustomer({ ...newCustomer, city: e.target.value })} placeholder="Etobicoke" />
+                      <input
+                        className={inputCls}
+                        value={newCustomer.city}
+                        onChange={(e) => setNewCustomer({ ...newCustomer, city: e.target.value })}
+                        placeholder="Etobicoke"
+                      />
                     </Field>
                     <Field label="Label">
-                      <input className={inputCls} value={newCustomer.label} onChange={(e) => setNewCustomer({ ...newCustomer, label: e.target.value })} placeholder="Home" />
+                      <input
+                        className={inputCls}
+                        value={newCustomer.label}
+                        onChange={(e) => setNewCustomer({ ...newCustomer, label: e.target.value })}
+                        placeholder="Home"
+                      />
                     </Field>
                     <Field label="Type">
-                      <select className={inputCls} value={newCustomer.property_type} onChange={(e) => setNewCustomer({ ...newCustomer, property_type: e.target.value })}>
-                        {PROPERTY_TYPES.map((t) => <option key={t}>{t}</option>)}
+                      <select
+                        className={inputCls}
+                        value={newCustomer.property_type}
+                        onChange={(e) => setNewCustomer({ ...newCustomer, property_type: e.target.value })}
+                      >
+                        {PROPERTY_TYPES.map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
                       </select>
                     </Field>
                   </div>
 
                   <p className="rounded-xl bg-neutral-50 px-3.5 py-2.5 text-xs leading-relaxed text-neutral-500">
-                    No password is set here. You'll get a one-time setup link to pass on so they
-                    choose their own.
+                    No password is set here. You'll get a one-time setup link to pass on so they choose their own.
                   </p>
+                  {conversion && (
+                    <button
+                      type="button"
+                      className="text-sm underline"
+                      onClick={() => {
+                        setConversion(null);
+                        setNewCustomer(BLANK_CUSTOMER);
+                        setNewCustomerOpen(false);
+                      }}
+                    >
+                      Cancel conversion
+                    </button>
+                  )}
                   <SubmitRow busy={busy} label="Create customer" />
                 </form>
               </Disclosure>
 
+              <FilterBar
+                label="Search customers or addresses"
+                search={customerSearch}
+                setSearch={setCustomerSearch}
+              />
               <LoadState
                 loading={customersL.loading}
                 error={customersL.error}
-                data={customers}
+                data={
+                  customers?.filter((c) =>
+                    matches(
+                      customerSearch,
+                      c.name,
+                      c.phone,
+                      c.email,
+                      ...c.properties.map((p) => p.address + " " + p.city),
+                    ),
+                  ) ?? null
+                }
                 reload={customersL.reload}
                 rows={3}
                 isEmpty={(cs) => cs.length === 0}
-                empty={<EmptyBlock title="No customers yet" hint="Accounts appear here as soon as someone signs up through the portal — or add one yourself with the form above." icon={Users} />}
+                empty={
+                  <EmptyBlock
+                    title="No matching customers"
+                    hint="Accounts appear here as soon as someone signs up through the portal — or add one yourself with the form above."
+                    icon={Users}
+                  />
+                }
               >
                 {(cs) => (
                   <div className="space-y-3">
-              {cs.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => openCustomer(c.id)}
-                  className={`w-full rounded-2xl bg-white p-5 text-left ring-1 transition hover:shadow-md ${
-                    selectedCustomer?.id === c.id ? "ring-2" : "ring-black/5"
-                  }`}
-                  style={selectedCustomer?.id === c.id ? { boxShadow: `0 0 0 2px ${ICE}` } : undefined}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-semibold">{c.name}</p>
-                    <span className="font-mono2 text-[10px] uppercase tracking-[0.14em] text-neutral-400">
-                      {c.contracts.filter((k) => k.status === "active").length > 0 ? "Active" : "No contract"}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-sm text-neutral-500">{c.email}</p>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    {c.properties.length} propert{c.properties.length === 1 ? "y" : "ies"} · joined {fmtDate(c.created_at)}
-                  </p>
-                </button>
-              ))}
+                    {cs.map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => openCustomer(c.id)}
+                        className={`w-full rounded-2xl bg-white p-5 text-left ring-1 transition hover:shadow-md ${
+                          selectedCustomer?.id === c.id ? "ring-2" : "ring-black/5"
+                        }`}
+                        style={selectedCustomer?.id === c.id ? { boxShadow: `0 0 0 2px ${ICE}` } : undefined}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="font-semibold">{c.name}</p>
+                          <span className="font-mono2 text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                            {c.contracts.filter((k) => k.status === "active").length > 0
+                              ? "Active"
+                              : "No contract"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-sm text-neutral-500">{c.email}</p>
+                        <p className="mt-1 text-xs text-neutral-400">
+                          {c.properties.length} propert{c.properties.length === 1 ? "y" : "ies"} · joined{" "}
+                          {fmtDate(c.created_at)}
+                        </p>
+                      </button>
+                    ))}
                   </div>
                 )}
               </LoadState>
             </div>
 
-            <div>
+            <div id="customer-details" className="scroll-mt-24">
               {customerError ? (
                 <ErrorBlock error={customerError.message} onRetry={() => openCustomer(customerError.id)} />
               ) : !selectedCustomer ? (
@@ -840,7 +1302,10 @@ export default function Admin() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-lg font-semibold">{selectedCustomer.name}</p>
-                        <p className="text-sm text-neutral-500">{selectedCustomer.email}{selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}</p>
+                        <p className="text-sm text-neutral-500">
+                          {selectedCustomer.email}
+                          {selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}
+                        </p>
                       </div>
                       {/*
                         For the call that starts "I can't get in." Deliberately not automatic:
@@ -856,17 +1321,54 @@ export default function Admin() {
                         <KeyRound className="size-3.5" /> Reset link
                       </button>
                     </div>
+                    <ContactForm
+                      key={selectedCustomer.id}
+                      busy={busy}
+                      customer={selectedCustomer}
+                      onSave={(body) => editRecord("customers/" + selectedCustomer.id, body)}
+                    />
                     <div className="mt-4 space-y-2">
                       {selectedCustomer.properties.map((p) => (
-                        <div key={p.id} className="flex items-center gap-3 rounded-xl bg-[#fdfaf3] px-4 py-3 ring-1 ring-black/5">
+                        <div
+                          key={p.id}
+                          className="flex items-center gap-3 rounded-xl bg-[#fdfaf3] px-4 py-3 ring-1 ring-black/5"
+                        >
                           <Building2 className="size-4 shrink-0" style={{ color: ICE }} />
                           <div>
                             <p className="text-sm font-medium">{p.label}</p>
-                            <p className="text-xs text-neutral-500">{p.address}, {p.city} · {p.property_type}</p>
+                            <p className="text-xs text-neutral-500">
+                              {p.address}, {p.city} · {p.property_type}
+                            </p>
+                            <p className="text-xs">{p.notes}</p>
+                            <PropertyForm
+                              busy={busy}
+                              p={p}
+                              onSave={(body) => editRecord("properties/" + p.id, body)}
+                            />
+                            <button
+                              className="mt-3 text-sm font-semibold text-blue-800"
+                              onClick={() => {
+                                setJobForm({
+                                  ...jobForm,
+                                  property_id: String(p.id),
+                                  notes: "",
+                                  scheduled_for: "",
+                                });
+                                setTab("jobs");
+                                setDay("");
+                                setJobSearch("");
+                                setJobFilter("");
+                                window.scrollTo(0, 0);
+                              }}
+                            >
+                              Schedule a visit →
+                            </button>
                           </div>
                         </div>
                       ))}
-                      {selectedCustomer.properties.length === 0 && <p className="text-sm text-neutral-400">No properties on file.</p>}
+                      {selectedCustomer.properties.length === 0 && (
+                        <p className="text-sm text-neutral-400">No properties on file.</p>
+                      )}
                     </div>
                   </div>
 
@@ -878,23 +1380,51 @@ export default function Admin() {
                   >
                     <form onSubmit={createProperty} className="space-y-3">
                       <Field label="Street address">
-                        <input className={inputCls} value={newProp.address} onChange={(e) => setNewProp({ ...newProp, address: e.target.value })} placeholder="1180 Lakeshore Plaza" required />
+                        <input
+                          className={inputCls}
+                          value={newProp.address}
+                          onChange={(e) => setNewProp({ ...newProp, address: e.target.value })}
+                          placeholder="1180 Lakeshore Plaza"
+                          required
+                        />
                       </Field>
                       <div className="grid gap-3 sm:grid-cols-3">
                         <Field label="City">
-                          <input className={inputCls} value={newProp.city} onChange={(e) => setNewProp({ ...newProp, city: e.target.value })} placeholder="Mississauga" required />
+                          <input
+                            className={inputCls}
+                            value={newProp.city}
+                            onChange={(e) => setNewProp({ ...newProp, city: e.target.value })}
+                            placeholder="Mississauga"
+                            required
+                          />
                         </Field>
                         <Field label="Label">
-                          <input className={inputCls} value={newProp.label} onChange={(e) => setNewProp({ ...newProp, label: e.target.value })} placeholder="Home" />
+                          <input
+                            className={inputCls}
+                            value={newProp.label}
+                            onChange={(e) => setNewProp({ ...newProp, label: e.target.value })}
+                            placeholder="Home"
+                          />
                         </Field>
                         <Field label="Type">
-                          <select className={inputCls} value={newProp.property_type} onChange={(e) => setNewProp({ ...newProp, property_type: e.target.value })}>
-                            {PROPERTY_TYPES.map((t) => <option key={t}>{t}</option>)}
+                          <select
+                            className={inputCls}
+                            value={newProp.property_type}
+                            onChange={(e) => setNewProp({ ...newProp, property_type: e.target.value })}
+                          >
+                            {PROPERTY_TYPES.map((t) => (
+                              <option key={t}>{t}</option>
+                            ))}
                           </select>
                         </Field>
                       </div>
                       <Field label="Crew notes (optional)">
-                        <input className={inputCls} value={newProp.notes} onChange={(e) => setNewProp({ ...newProp, notes: e.target.value })} placeholder="Corner lot — salt the side walkway too" />
+                        <input
+                          className={inputCls}
+                          value={newProp.notes}
+                          onChange={(e) => setNewProp({ ...newProp, notes: e.target.value })}
+                          placeholder="Corner lot — salt the side walkway too"
+                        />
                       </Field>
                       <SubmitRow busy={busy} label="Add property" />
                     </form>
@@ -903,36 +1433,29 @@ export default function Admin() {
                   {selectedCustomer.contracts.map((k) => (
                     <div key={k.id} className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
                       <div className="flex items-center justify-between">
-                        <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Contract · {k.property_address}</p>
+                        <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                          Contract · {k.property_address}
+                        </p>
                         <span
                           className="font-mono2 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
-                          style={{ background: isContractStatus(k.status) ? CONTRACT_STATUS_COLORS[k.status] : "#6b6255" }}
+                          style={{
+                            background: isContractStatus(k.status) ? CONTRACT_STATUS_COLORS[k.status] : "#6b6255",
+                          }}
                         >
                           {k.status}
                         </span>
                       </div>
-                      <div className="mt-4 grid grid-cols-2 gap-3">
-                        <Field label="Plan">
-                          <input className={inputCls} defaultValue={k.plan} onBlur={(e) => e.target.value !== k.plan && saveContract(k.id, { plan: e.target.value })} />
-                        </Field>
-                        <Field label="Season">
-                          <input className={inputCls} defaultValue={k.season} onBlur={(e) => e.target.value !== k.season && saveContract(k.id, { season: e.target.value })} />
-                        </Field>
-                        <Field label="Trigger (cm)">
-                          <input className={inputCls} type="number" defaultValue={k.trigger_cm} onBlur={(e) => Number(e.target.value) !== k.trigger_cm && saveContract(k.id, { trigger_cm: Number(e.target.value) })} />
-                        </Field>
-                        <Field label="Response (hrs)">
-                          <input className={inputCls} type="number" defaultValue={k.response_hrs} onBlur={(e) => Number(e.target.value) !== k.response_hrs && saveContract(k.id, { response_hrs: Number(e.target.value) })} />
-                        </Field>
-                        <Field label="Season price ($ CAD)">
-                          <input className={inputCls} type="number" defaultValue={k.price_cents / 100} onBlur={(e) => Number(e.target.value) * 100 !== k.price_cents && saveContract(k.id, { price_cents: Math.round(Number(e.target.value) * 100) })} />
-                        </Field>
-                        <Field label="Status">
-                          <select className={inputCls} value={k.status} onChange={(e) => saveContract(k.id, { status: e.target.value })}>
-                            {CONTRACT_STATUSES.map((s) => <option key={s}>{s}</option>)}
-                          </select>
-                        </Field>
-                      </div>
+                      <ContractForm
+                        k={k}
+                        busy={busy}
+                        onSave={(body) =>
+                          saveContract(k.id, {
+                            ...body,
+                            start_date: body.start_date || null,
+                            end_date: body.end_date || null,
+                          })
+                        }
+                      />
                     </div>
                   ))}
 
@@ -964,10 +1487,14 @@ export default function Admin() {
                             */}
                             {selectedCustomer.properties.map((p) => {
                               const taken = selectedCustomer.contracts.some(
-                                (k) => k.status === "active" && k.property_id === p.id
+                                (k) => k.status === "active" && k.property_id === p.id,
                               );
                               return (
-                                <option key={p.id} value={p.id} disabled={taken}>
+                                <option
+                                  key={p.id}
+                                  value={p.id}
+                                  disabled={taken && newContract.status === "active"}
+                                >
                                   {p.label} — {p.address}, {p.city}
                                   {taken ? " (already under contract)" : ""}
                                 </option>
@@ -977,30 +1504,78 @@ export default function Admin() {
                         </Field>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Field label="Plan">
-                            <input className={inputCls} value={newContract.plan} onChange={(e) => setNewContract({ ...newContract, plan: e.target.value })} placeholder="Seasonal" />
+                            <input
+                              className={inputCls}
+                              value={newContract.plan}
+                              onChange={(e) => setNewContract({ ...newContract, plan: e.target.value })}
+                              placeholder="Seasonal"
+                            />
                           </Field>
                           <Field label="Season">
-                            <input className={inputCls} value={newContract.season} onChange={(e) => setNewContract({ ...newContract, season: e.target.value })} placeholder="Nov–Apr" />
+                            <input
+                              className={inputCls}
+                              value={newContract.season}
+                              onChange={(e) => setNewContract({ ...newContract, season: e.target.value })}
+                              placeholder="Nov–Apr"
+                            />
                           </Field>
                           <Field label="Trigger (cm)">
-                            <input className={inputCls} type="number" min={1} max={15} value={newContract.trigger_cm} onChange={(e) => setNewContract({ ...newContract, trigger_cm: e.target.value })} />
+                            <input
+                              className={inputCls}
+                              type="number"
+                              min={1}
+                              max={15}
+                              value={newContract.trigger_cm}
+                              onChange={(e) => setNewContract({ ...newContract, trigger_cm: e.target.value })}
+                            />
                           </Field>
                           <Field label="Response (hrs)">
-                            <input className={inputCls} type="number" min={1} max={24} value={newContract.response_hrs} onChange={(e) => setNewContract({ ...newContract, response_hrs: e.target.value })} />
+                            <input
+                              className={inputCls}
+                              type="number"
+                              min={1}
+                              max={24}
+                              value={newContract.response_hrs}
+                              onChange={(e) => setNewContract({ ...newContract, response_hrs: e.target.value })}
+                            />
                           </Field>
                           <Field label="Season price ($ CAD)">
-                            <input className={inputCls} type="number" min={0} step="0.01" value={newContract.price} onChange={(e) => setNewContract({ ...newContract, price: e.target.value })} placeholder="Leave blank if not agreed" />
+                            <input
+                              className={inputCls}
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={newContract.price}
+                              onChange={(e) => setNewContract({ ...newContract, price: e.target.value })}
+                              placeholder="Leave blank if not agreed"
+                            />
                           </Field>
                           <Field label="Status">
-                            <select className={inputCls} value={newContract.status} onChange={(e) => setNewContract({ ...newContract, status: e.target.value })}>
-                              {CONTRACT_STATUSES.map((s) => <option key={s}>{s}</option>)}
+                            <select
+                              className={inputCls}
+                              value={newContract.status}
+                              onChange={(e) => setNewContract({ ...newContract, status: e.target.value })}
+                            >
+                              {CONTRACT_STATUSES.map((s) => (
+                                <option key={s}>{s}</option>
+                              ))}
                             </select>
                           </Field>
                           <Field label="Starts">
-                            <input className={inputCls} type="date" value={newContract.start_date} onChange={(e) => setNewContract({ ...newContract, start_date: e.target.value })} />
+                            <input
+                              className={inputCls}
+                              type="date"
+                              value={newContract.start_date}
+                              onChange={(e) => setNewContract({ ...newContract, start_date: e.target.value })}
+                            />
                           </Field>
                           <Field label="Ends">
-                            <input className={inputCls} type="date" value={newContract.end_date} onChange={(e) => setNewContract({ ...newContract, end_date: e.target.value })} />
+                            <input
+                              className={inputCls}
+                              type="date"
+                              value={newContract.end_date}
+                              onChange={(e) => setNewContract({ ...newContract, end_date: e.target.value })}
+                            />
                           </Field>
                         </div>
                         <SubmitRow busy={busy} label="Create contract" />
@@ -1009,20 +1584,32 @@ export default function Admin() {
                   </Disclosure>
 
                   <div className="rounded-2xl bg-white p-6 ring-1 ring-black/5">
-                    <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Visit history</p>
+                    <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                      Visit history
+                    </p>
                     <div className="mt-3 space-y-2">
                       {selectedCustomer.visits.map((v) => (
-                        <div key={v.id} className="flex items-center justify-between gap-3 rounded-xl bg-neutral-50 px-4 py-2.5">
+                        <div
+                          key={v.id}
+                          className="flex items-center justify-between gap-3 rounded-xl bg-neutral-50 px-4 py-2.5"
+                        >
                           <div>
                             <p className="text-sm font-medium">{v.service}</p>
-                            <p className="text-xs text-neutral-400">{fmtDate(v.scheduled_for ?? v.cleared_at ?? v.created_at, true)}</p>
+                            <p className="text-xs text-neutral-400">
+                              {fmtDate(v.scheduled_for ?? v.cleared_at ?? v.created_at, true)}
+                            </p>
                           </div>
-                          <span className="font-mono2 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: jobColors[v.status] }}>
+                          <span
+                            className="font-mono2 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
+                            style={{ background: jobColors[v.status] }}
+                          >
                             {v.status.replace("_", " ")}
                           </span>
                         </div>
                       ))}
-                      {selectedCustomer.visits.length === 0 && <p className="text-sm text-neutral-400">No visits yet.</p>}
+                      {selectedCustomer.visits.length === 0 && (
+                        <p className="text-sm text-neutral-400">No visits yet.</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1033,163 +1620,309 @@ export default function Admin() {
 
         {tab === "jobs" && (
           <div className="grid gap-6 lg:grid-cols-[1fr_1.6fr]">
-            <form onSubmit={createJob} className="h-fit space-y-4 rounded-2xl bg-white p-6 ring-1 ring-black/5">
-              <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Dispatch a crew</p>
-              <Field label="Property">
-                <select className={inputCls} value={jobForm.property_id} onChange={(e) => setJobForm({ ...jobForm, property_id: e.target.value })} required>
-                  <option value="">Select a property…</option>
-                  {allProperties.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                </select>
-              </Field>
-              <Field label="Service">
-                <select className={inputCls} value={jobForm.service} onChange={(e) => setJobForm({ ...jobForm, service: e.target.value })}>
-                  {["Plow + shovel visit", "Sidewalk clearing", "De-ice treatment", "Emergency clearing", "Contract check-in"].map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </Field>
-              <Field label="Crew">
-                <select className={inputCls} value={jobForm.crew} onChange={(e) => setJobForm({ ...jobForm, crew: e.target.value })}>
-                  {["Route 4 — Etobicoke crew", "Route 6 — Marc's crew", "Route 9 — North York crew", "Route 12 — East crew"].map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </Field>
-              <Field label="Scheduled for">
-                <input className={inputCls} type="datetime-local" value={jobForm.scheduled_for} onChange={(e) => setJobForm({ ...jobForm, scheduled_for: e.target.value })} />
-              </Field>
-              <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60" style={{ background: ICE }}>
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                Create job
-              </button>
-            </form>
+            <div>
+              <StormRun
+                customers={customers || []}
+                busy={busy}
+                onScheduled={(date, crew) => {
+                  setJobFilter("");
+                  setDay(date);
+                  setJobSearch(crew);
+                  loadOverview();
+                  loadJobs();
+                  setToast({ kind: "ok", text: "Storm route scheduled" });
+                }}
+              />
+              <form onSubmit={createJob} className="h-fit space-y-4 rounded-2xl bg-white p-6 ring-1 ring-black/5">
+                <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                  Dispatch a crew
+                </p>
+                <Field label="Property">
+                  <select
+                    className={inputCls}
+                    value={jobForm.property_id}
+                    onChange={(e) => setJobForm({ ...jobForm, property_id: e.target.value })}
+                    required
+                  >
+                    <option value="">Select a property…</option>
+                    {allProperties.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Service">
+                  <select
+                    className={inputCls}
+                    value={jobForm.service}
+                    onChange={(e) => setJobForm({ ...jobForm, service: e.target.value })}
+                  >
+                    {[
+                      "Plow + shovel visit",
+                      "Sidewalk clearing",
+                      "De-ice treatment",
+                      "Emergency clearing",
+                      "Contract check-in",
+                    ].map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Crew">
+                  <input
+                    className={inputCls}
+                    list="crews"
+                    value={jobForm.crew}
+                    required
+                    maxLength={80}
+                    placeholder="Crew name or truck number"
+                    onChange={(e) => setJobForm({ ...jobForm, crew: e.target.value })}
+                  />
+                  <datalist id="crews">
+                    {[...new Set(jobs?.map((j) => j.crew))].map(
+                      (crew) => crew && <option key={crew} value={crew} />,
+                    )}
+                  </datalist>
+                </Field>
+                <Field label="Scheduled for (Toronto)">
+                  <input
+                    className={inputCls}
+                    required
+                    type="datetime-local"
+                    value={jobForm.scheduled_for}
+                    onChange={(e) => setJobForm({ ...jobForm, scheduled_for: e.target.value })}
+                  />
+                </Field>
+                <Field label="Visit notes visible to customer">
+                  <textarea
+                    className={inputCls}
+                    maxLength={500}
+                    value={jobForm.notes}
+                    onChange={(e) => setJobForm({ ...jobForm, notes: e.target.value })}
+                  />
+                </Field>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                  style={{ background: ICE }}
+                >
+                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                  Create job
+                </button>
+              </form>
+            </div>
 
             <div className="space-y-3">
-              <h2 className="font-display text-2xl">Job board</h2>
+              <div className="flex justify-between gap-2">
+                <h2 className="font-display text-2xl">Job board</h2>
+                <RouteExport rows={visibleJobs || []} />
+              </div>
+              <FilterBar
+                label="Search crews, sites or customers"
+                search={jobSearch}
+                setSearch={setJobSearch}
+                status={jobFilter}
+                setStatus={setJobFilter}
+                options={JOB_STATUSES}
+              />
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                <label>
+                  Toronto date{" "}
+                  <input
+                    className="rounded-lg bg-white p-2"
+                    type="date"
+                    value={day}
+                    onChange={(e) => setDay(e.target.value)}
+                  />
+                </label>
+                <button onClick={() => setDay(todayInToronto())}>Today</button>
+                <button
+                  onClick={() => {
+                    setDay("");
+                    setJobFilter("");
+                    setJobSearch("");
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
               <LoadState
                 loading={jobsL.loading}
                 error={jobsL.error}
-                data={jobs}
+                data={visibleJobs}
                 reload={jobsL.reload}
                 rows={3}
                 isEmpty={(js) => js.length === 0}
-                empty={<EmptyBlock title="No jobs on the board" hint="Dispatch a crew using the form on the left and the visit will show up here." icon={Truck} />}
+                empty={
+                  <EmptyBlock title="No matching visits" hint="Adjust the filters or create a job." icon={Truck} />
+                }
               >
                 {(js) => (
                   <div className="space-y-3">
-              {js.map((j) => (
-                <div key={j.id} className="rounded-2xl bg-white p-5 ring-1 ring-black/5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">{j.service}</p>
-                      <p className="text-sm text-neutral-500">{j.customer_name} — {j.address}, {j.city}</p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-neutral-400">
-                        <CalendarClock className="size-3.5" /> {fmtDate(j.scheduled_for ?? j.created_at, true)} · {j.crew ?? "Unassigned"}
-                      </p>
-                    </div>
-                    <span className="font-mono2 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: jobColors[j.status] }}>
-                      {j.status.replace("_", " ")}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={`Status for job ${j.id}`}>
-                    {JOB_STATUSES.map((s) => (
-                      <button
-                        key={s}
-                        onClick={() =>
-                          s === "cleared"
-                            ? (setClosingJob(j.id),
-                              // Only carry over existing proof when re-editing an already
-                              // cleared job. On an en-route job `gps_note` holds the crew's
-                              // progress note ("4 stops away"), which is not proof of service.
-                              setCloseout(
-                                j.status === "cleared"
-                                  ? { photo: j.photo_url ?? "", note: j.gps_note ?? "" }
-                                  : { photo: "", note: "" }
-                              ))
-                            : setJobStatus(j.id, s)
-                        }
-                        aria-pressed={j.status === s}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-2 focus-visible:outline-offset-2 ${
-                          j.status === s ? "text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-                        }`}
-                        style={j.status === s ? { background: jobColors[s] } : undefined}
-                      >
-                        {s === "cleared" && <CheckCircle2 className="mr-1 inline size-3" />}
-                        {s.replace("_", " ")}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Proof of service, if dispatch attached any. */}
-                  {(j.photo_url || j.gps_note) && closingJob !== j.id && (
-                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#fdfaf3] p-3 ring-1 ring-black/5">
-                      {j.photo_url && (
-                        <img src={j.photo_url} alt={`Proof of service at ${j.address}`} className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-black/10" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">Proof of service</p>
-                        <p className="text-sm text-neutral-600">{j.gps_note || "Photo attached, no location note."}</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {closingJob === j.id && (
-                    <div className="mt-3 space-y-3 rounded-xl bg-[#fdfaf3] p-4 ring-1 ring-black/5">
-                      <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Close out the visit</p>
-                      <div>
-                        <span className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">Proof photo</span>
-                        <div className="mt-1.5 flex flex-wrap gap-2">
-                          {PROOF_PHOTOS.map((p) => (
+                    {js.map((j) => (
+                      <div key={j.id} className="job-item rounded-2xl bg-white p-5 ring-1 ring-black/5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-semibold">{j.service}</p>
+                            <p className="text-sm text-neutral-500">
+                              {j.customer_name} — {j.address}, {j.city}
+                            </p>
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-neutral-400">
+                              <CalendarClock className="size-3.5" />{" "}
+                              {fmtDate(j.cleared_at ?? j.scheduled_for ?? j.created_at, true)} ·{" "}
+                              {j.crew ?? "Unassigned"}
+                            </p>
+                          </div>
+                          <span
+                            className="font-mono2 rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white"
+                            style={{ background: jobColors[j.status] }}
+                          >
+                            {j.status.replace("_", " ")}
+                          </span>
+                        </div>
+                        {j.crew_notes && (
+                          <p className="mt-3 text-sm text-amber-900">Crew instructions · {j.crew_notes}</p>
+                        )}
+                        {j.notes && <p className="mt-2 text-sm">{j.notes}</p>}
+                        {j.customer_phone && (
+                          <a className="text-sm underline" href={"tel:" + j.customer_phone.replace(/[^\d+]/g, "")}>
+                            {j.customer_phone}
+                          </a>
+                        )}
+                        <JobForm
+                          key={JSON.stringify(j)}
+                          job={j}
+                          busy={busy}
+                          onSave={(body) => editRecord("jobs/" + j.id, body)}
+                        />
+                        <div
+                          className="mt-3 flex flex-wrap gap-2"
+                          role="group"
+                          aria-label={`Status for job ${j.id}`}
+                        >
+                          {JOB_STATUSES.map((s) => (
                             <button
-                              key={p}
-                              type="button"
-                              onClick={() => setCloseout((c) => ({ ...c, photo: c.photo === p ? "" : p }))}
-                              aria-pressed={closeout.photo === p}
-                              aria-label={`Use ${p.split("/").pop()} as proof photo`}
-                              className="rounded-lg ring-offset-2 transition focus-visible:outline-2 focus-visible:outline-offset-2"
-                              style={{ boxShadow: closeout.photo === p ? `0 0 0 2px ${ICE}` : "0 0 0 1px rgba(0,0,0,.1)" }}
+                              key={s}
+                              onClick={() =>
+                                s === "cleared"
+                                  ? (setClosingJob(j.id),
+                                    setFile(null),
+                                    // Only carry over existing proof when re-editing an already
+                                    // cleared job. On an en-route job `gps_note` holds the crew's
+                                    // progress note ("4 stops away"), which is not proof of service.
+                                    setCloseout(
+                                      j.status === "cleared"
+                                        ? { photo: j.photo_url ?? "", note: j.gps_note ?? "" }
+                                        : { photo: "", note: "" },
+                                    ))
+                                  : setJobStatus(j.id, s)
+                              }
+                              disabled={
+                                busy ||
+                                (j.status === s && s !== "cleared") ||
+                                (s === "scheduled" && !j.scheduled_for)
+                              }
+                              aria-pressed={j.status === s}
+                              className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                                j.status === s
+                                  ? "text-white"
+                                  : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                              }`}
+                              style={j.status === s ? { background: jobColors[s] } : undefined}
                             >
-                              <img src={p} alt="" className="size-14 rounded-lg object-cover" />
+                              {s === "cleared" && <CheckCircle2 className="mr-1 inline size-3" />}
+                              {s.replace("_", " ")}
                             </button>
                           ))}
                         </div>
-                        <input
-                          className={`${inputCls} mt-2`}
-                          value={closeout.photo}
-                          onChange={(e) => setCloseout((c) => ({ ...c, photo: e.target.value }))}
-                          placeholder="…or paste a photo URL from the crew"
-                        />
+
+                        {/* Proof of service, if dispatch attached any. */}
+                        {(j.photo_url || j.gps_note) && closingJob !== j.id && (
+                          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#fdfaf3] p-3 ring-1 ring-black/5">
+                            {j.photo_url && (
+                              <img
+                                src={j.photo_url}
+                                alt={`Proof of service at ${j.address}`}
+                                className="size-16 shrink-0 rounded-lg object-cover ring-1 ring-black/10"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-400">
+                                Proof of service
+                              </p>
+                              <p className="text-sm text-neutral-600">
+                                {j.gps_note || "Photo attached, no location note."}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {closingJob === j.id && (
+                          <div className="mt-3 space-y-3 rounded-xl bg-[#fdfaf3] p-4 ring-1 ring-black/5">
+                            <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                              Close out the visit
+                            </p>
+                            <div>
+                              <label className="text-sm font-medium">
+                                Visit photo · JPEG, PNG or WebP up to 5 MB
+                                <input
+                                  className={inputCls + " mt-2"}
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                                />
+                              </label>
+                              {closeout.photo && !file && (
+                                <button
+                                  type="button"
+                                  className="mt-2 text-sm underline"
+                                  onClick={() => setCloseout({ ...closeout, photo: "" })}
+                                >
+                                  Remove current photo
+                                </button>
+                              )}
+                            </div>
+                            <Field label="Location note (optional)">
+                              <input
+                                className={inputCls}
+                                value={closeout.note}
+                                onChange={(e) => setCloseout((c) => ({ ...c, note: e.target.value }))}
+                                placeholder="e.g. Crew GPS ping 06:12, driveway + walkway"
+                              />
+                            </Field>
+                            <p className="text-xs text-neutral-500">
+                              Leave both blank to close the job without proof — the customer will see the visit
+                              with no photo.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => clearJob(j.id)}
+                                disabled={busy}
+                                className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+                                style={{ background: jobColors.cleared }}
+                              >
+                                {busy ? (
+                                  <Loader2 className="size-4 animate-spin" />
+                                ) : (
+                                  <CheckCircle2 className="size-4" />
+                                )}
+                                Mark cleared
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setClosingJob(null)}
+                                className="rounded-xl bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-600 hover:bg-neutral-200"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <Field label="Location note (optional)">
-                        <input
-                          className={inputCls}
-                          value={closeout.note}
-                          onChange={(e) => setCloseout((c) => ({ ...c, note: e.target.value }))}
-                          placeholder="e.g. Crew GPS ping 06:12, driveway + walkway"
-                        />
-                      </Field>
-                      <p className="text-xs text-neutral-500">
-                        Leave both blank to close the job without proof — the customer will see the visit with no photo.
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => clearJob(j.id)}
-                          disabled={busy}
-                          className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-                          style={{ background: jobColors.cleared }}
-                        >
-                          {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-                          Mark cleared
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setClosingJob(null)}
-                          className="rounded-xl bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-600 hover:bg-neutral-200"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                    ))}
                   </div>
                 )}
               </LoadState>
@@ -1200,20 +1933,68 @@ export default function Admin() {
         {tab === "alerts" && (
           <div className="grid gap-6 lg:grid-cols-[1fr_1.6fr]">
             <form onSubmit={postAlert} className="h-fit space-y-4 rounded-2xl bg-white p-6 ring-1 ring-black/5">
-              <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">Broadcast to all customers</p>
-              <Field label="Title">
-                <input className={inputCls} value={alertForm.title} onChange={(e) => setAlertForm({ ...alertForm, title: e.target.value })} placeholder="Snowfall warning — Thu overnight" required />
-              </Field>
-              <Field label="Message">
-                <textarea className={`${inputCls} min-h-28`} value={alertForm.message} onChange={(e) => setAlertForm({ ...alertForm, message: e.target.value })} placeholder="12–15 cm expected…" required />
-              </Field>
-              <Field label="Severity">
-                <select className={inputCls} value={alertForm.severity} onChange={(e) => setAlertForm({ ...alertForm, severity: e.target.value })}>
-                  <option value="info">Info</option>
-                  <option value="warning">Warning</option>
+              <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-400">
+                Post a portal alert
+              </p>
+              <Field label="Audience">
+                <select
+                  className={inputCls}
+                  value={alertForm.city}
+                  onChange={(e) => setAlertForm({ ...alertForm, city: e.target.value, email: false })}
+                >
+                  <option value="">All customers</option>
+                  {Object.keys(CITY_MAPS)
+                    .sort()
+                    .map((city) => (
+                      <option key={city}>{city}</option>
+                    ))}
                 </select>
               </Field>
-              <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60" style={{ background: NAVY }}>
+              {!alertForm.city && overview?.mailEnabled && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={alertForm.email}
+                    onChange={(e) => setAlertForm({ ...alertForm, email: e.target.checked })}
+                  />
+                  Also email storm subscribers
+                </label>
+              )}
+              <Field label="Title">
+                <input
+                  className={inputCls}
+                  value={alertForm.title}
+                  onChange={(e) => setAlertForm({ ...alertForm, title: e.target.value })}
+                  placeholder="Snowfall warning — Thu overnight"
+                  required
+                />
+              </Field>
+              <Field label="Message">
+                <textarea
+                  className={`${inputCls} min-h-28`}
+                  value={alertForm.message}
+                  onChange={(e) => setAlertForm({ ...alertForm, message: e.target.value })}
+                  placeholder="12–15 cm expected…"
+                  required
+                />
+              </Field>
+              <Field label="Severity">
+                <select
+                  className={inputCls}
+                  value={alertForm.severity}
+                  onChange={(e) => setAlertForm({ ...alertForm, severity: e.target.value })}
+                >
+                  <option value="info">Info</option>
+                  <option value="warning">Warning</option>
+                  <option value="storm">Storm</option>
+                </select>
+              </Field>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white disabled:opacity-60"
+                style={{ background: NAVY }}
+              >
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 Send alert
               </button>
@@ -1228,38 +2009,55 @@ export default function Admin() {
                 reload={alertsL.reload}
                 rows={2}
                 isEmpty={(as_) => as_.length === 0}
-                empty={<EmptyBlock title="No alerts sent yet" hint="Broadcasts appear in every customer's portal under Alerts." icon={Bell} />}
+                empty={
+                  <EmptyBlock
+                    title="No alerts sent yet"
+                    hint="Broadcasts appear in every customer's portal under Alerts."
+                    icon={Bell}
+                  />
+                }
               >
                 {(as_) => (
                   <div className="space-y-3">
-              {as_.map((a) => (
-                <div key={a.id} className="flex items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-black/5">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: a.severity === "warning" ? "#d97706" : ICE }}>
-                    <Bell className="size-5" />
-                  </span>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="font-semibold">{a.title}</p>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono2 text-[10px] uppercase tracking-[0.14em] text-neutral-400">{fmtDate(a.created_at)}</span>
-                        <button
-                          onClick={() =>
-                            write(async () => {
-                              await api(`/api/admin/alerts/${a.id}`, { method: "DELETE" });
-                              loadAlerts();
-                            }, "Alert deleted")
-                          }
-                          className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500"
-                          title="Delete alert"
+                    {as_.map((a) => (
+                      <div
+                        key={a.id}
+                        className="flex items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-black/5"
+                      >
+                        <span
+                          className="flex size-10 shrink-0 items-center justify-center rounded-xl text-white"
+                          style={{ background: a.severity === "warning" ? "#d97706" : ICE }}
                         >
-                          <Trash2 className="size-4" />
-                        </button>
+                          <Bell className="size-5" />
+                        </span>
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between gap-3">
+                            <p className="font-semibold">
+                              {a.title} · {a.city || "All areas"}
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono2 text-[10px] uppercase tracking-[0.14em] text-neutral-400">
+                                {fmtDate(a.created_at)}
+                              </span>
+                              <button
+                                onClick={() =>
+                                  confirm("Remove this alert from the portal?") &&
+                                  write(async () => {
+                                    await api(`/api/admin/alerts/${a.id}`, { method: "DELETE" });
+                                    loadAlerts();
+                                  }, "Alert deleted")
+                                }
+                                className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500"
+                                title="Delete alert"
+                              >
+                                <Trash2 className="size-4" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="mt-1 text-sm text-neutral-600">{a.message}</p>
+                        </div>
                       </div>
-                    </div>
-                    <p className="mt-1 text-sm text-neutral-600">{a.message}</p>
-                  </div>
-                </div>
-              ))}
+                    ))}
                   </div>
                 )}
               </LoadState>

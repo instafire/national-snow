@@ -14,7 +14,7 @@
 export const QUOTE_STATUSES = ["new", "contacted", "quoted", "won", "lost"] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 
-export const JOB_STATUSES = ["requested", "scheduled", "en_route", "cleared"] as const;
+export const JOB_STATUSES = ["requested", "scheduled", "en_route", "cleared", "cancelled"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const CONTRACT_STATUSES = ["active", "pending", "paused", "ended"] as const;
@@ -34,6 +34,7 @@ export const JOB_STATUS_COLORS: Record<JobStatus, string> = {
   scheduled: "#a4761f",
   en_route: "#2f78d4",
   cleared: "#1b7a3d",
+  cancelled: "#a32b32",
 };
 
 export const CONTRACT_STATUS_COLORS: Record<ContractStatus, string> = {

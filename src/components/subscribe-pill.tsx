@@ -40,9 +40,7 @@ export default function SubscribePill({ source = "footer" }: { source?: string }
         aria-live="polite"
         className="rounded-[28px] border border-white/15 bg-white/5 px-8 py-5 text-center backdrop-blur"
       >
-        <p className="font-hand text-2xl text-[#a8d4ff]">
-          You&rsquo;re on the list ❆ We&rsquo;ll email before the first flake.
-        </p>
+        <p className="font-hand text-2xl text-[#a8d4ff]">Thanks, you’re on the storm alert list.</p>
         {/* Success used to be a dead end — the form never came back, so a second address
             meant reloading the page. */}
         <button
@@ -68,12 +66,12 @@ export default function SubscribePill({ source = "footer" }: { source?: string }
           aria-label="Email address for storm alerts"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "subscribe-error" : undefined}
-          className="font-ui w-full min-w-0 flex-1 bg-transparent px-5 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400"
+          className="font-ui w-full min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-neutral-900 outline-none placeholder:text-neutral-400"
         />
         <button
           type="submit"
           disabled={state === "busy"}
-          className="flex shrink-0 items-center gap-2 rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-60"
+          className="flex shrink-0 items-center gap-2 rounded-full bg-neutral-900 px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-neutral-700 disabled:opacity-60"
         >
           {state === "busy" && <Loader2 className="size-3.5 animate-spin" />}
           Get storm alerts

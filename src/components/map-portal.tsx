@@ -1,3 +1,4 @@
+import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -20,7 +21,6 @@ import CityScene from "@/components/city-map";
 import { cityMapFor, plateCityFor } from "@/lib/city-maps";
 import { ICE, INK, TUNGSTEN } from "@/lib/brand";
 import { fmtDate } from "@/lib/dates";
-
 
 export const YARD_EVENT = "ns:open-yard";
 export const PLACE_EVENT = "ns:open-place";
@@ -97,6 +97,14 @@ export default function MapPortal() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!yardOpen) return;
+    const handle = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setYardOpen(false);
+    };
+    document.addEventListener("keydown", handle);
+    return () => document.removeEventListener("keydown", handle);
+  }, [yardOpen]);
   return (
     <>
       <AnimatePresence>
@@ -106,9 +114,7 @@ export default function MapPortal() {
             loading={loading}
             onClose={() => setYardOpen(false)}
             onAuthed={refresh}
-            onLogout={async () => {
-              await logout();
-            }}
+            onLogout={logout}
           />
         )}
       </AnimatePresence>
@@ -130,13 +136,8 @@ export default function MapPortal() {
   );
 }
 
-function Backdrop({
-  onClose,
-  children,
-}: {
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
+function Backdrop({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const panel = useDialogFocus();
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -150,7 +151,11 @@ function Backdrop({
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 16, opacity: 0 }}
         transition={{ type: "spring", stiffness: 280, damping: 28 }}
-        className="glass-light-strong relative max-h-[88vh] w-full max-w-md overflow-y-auto rounded-[1.6rem] p-6 shadow-2xl sm:p-7"
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label="National Snow service information"
+        className="bg-white relative max-h-[88vh] w-full max-w-md overflow-y-auto rounded-[1.6rem] p-6 shadow-2xl sm:p-7"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -178,7 +183,7 @@ function YardSheet({
   loading: boolean;
   onClose: () => void;
   onAuthed: () => Promise<void> | void;
-  onLogout: () => Promise<void>;
+  onLogout: () => Promise<boolean>;
 }) {
   const [tab, setTab] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
@@ -208,10 +213,7 @@ function YardSheet({
     try {
       await api(tab === "register" ? "/api/auth/signup" : "/api/auth/login", {
         method: "POST",
-        body:
-          tab === "register"
-            ? { name, email, phone, password, city, address }
-            : { email, password },
+        body: tab === "register" ? { name, email, phone, password, city, address } : { email, password },
       });
       await onAuthed();
     } catch (err) {
@@ -224,7 +226,10 @@ function YardSheet({
   return (
     <Backdrop onClose={onClose}>
       <div className="mb-5 flex items-center gap-3 pr-8">
-        <span className="flex size-11 items-center justify-center rounded-xl text-white shadow" style={{ background: TUNGSTEN }}>
+        <span
+          className="flex size-11 items-center justify-center rounded-xl text-white shadow"
+          style={{ background: TUNGSTEN }}
+        >
           <Home className="size-5" />
         </span>
         <div>
@@ -324,8 +329,8 @@ function YardSheet({
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                minLength={6}
+                placeholder={tab === "register" ? "Password (10+ characters)" : "Password"}
+                minLength={tab === "register" ? 10 : 1}
                 className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
                 required
               />
@@ -342,7 +347,9 @@ function YardSheet({
             </button>
           </form>
           <p className="font-mono2 mt-3 text-[10px] uppercase tracking-[0.14em] text-neutral-700">
-            Demo · demo@example.com / demo1234
+            <a href="/forgot-password" className="underline">
+              Forgot your password?
+            </a>
           </p>
         </>
       )}
@@ -358,7 +365,7 @@ function YardUpdates({
 }: {
   user: SessionUser;
   dash: Dash | null;
-  onLogout: () => Promise<void>;
+  onLogout: () => Promise<boolean>;
   onClose: () => void;
 }) {
   const latest = dash?.visits[0];
@@ -387,7 +394,11 @@ function YardUpdates({
         <div className="mt-3 rounded-2xl bg-white p-4 ring-1 ring-black/5">
           <p className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-neutral-700">Latest service</p>
           <p className="font-display mt-1 flex items-center gap-2 text-lg text-neutral-900">
-            {latest.status === "en_route" ? <Truck className="size-4" style={{ color: ICE }} /> : <CheckCircle2 className="size-4 text-emerald-600" />}
+            {latest.status === "en_route" ? (
+              <Truck className="size-4" style={{ color: ICE }} />
+            ) : (
+              <CheckCircle2 className="size-4 text-emerald-600" />
+            )}
             {latest.service}
           </p>
           <p className="mt-1 text-sm text-neutral-500">
@@ -424,8 +435,7 @@ function YardUpdates({
         <button
           type="button"
           onClick={async () => {
-            await onLogout();
-            onClose();
+            if (await onLogout()) onClose();
           }}
           className="font-mono2 inline-flex items-center justify-center gap-2 rounded-full py-3 text-[11px] uppercase tracking-[0.14em] text-neutral-500"
         >
@@ -492,9 +502,21 @@ function PlaceSheet({
 
   const cityBar = (
     <>
-      {!data && !error && (
-        <div className="flex justify-center py-2">
-          <Loader2 className="size-5 animate-spin text-white/70" />
+      {!data && (
+        <div className="flex items-center justify-center gap-5 py-2">
+          {!error && (
+            <Loader2 aria-label="Loading local conditions" className="size-5 animate-spin text-white/70" />
+          )}
+          <button
+            type="button"
+            className="rounded-full px-4 py-2.5 text-[13px] font-medium text-white ring-1 ring-white/20"
+            onClick={() => {
+              onClose();
+              openQuote("map-" + name, { city: cityMapTitle ?? name });
+            }}
+          >
+            Request service
+          </button>
         </div>
       )}
       {error && <p className="text-sm text-red-200">{error}</p>}

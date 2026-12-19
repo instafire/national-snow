@@ -12,6 +12,7 @@ import {
   Phone,
   Snowflake,
   User,
+  MapPin,
 } from "lucide-react";
 import { api, errorMessage, useSession } from "@/lib/api";
 import { CONTACT, ICE, NAVY } from "@/lib/brand";
@@ -34,7 +35,7 @@ const COPY: Record<AuthMode, { title: string; head: string; blurb: string; note:
   signup: {
     title: "Create your account",
     head: "Create your account",
-    blurb: "Sign up to request service, track your crew and see photo proof after every clear.",
+    blurb: "Sign up to request service, track your crew and review visit photos.",
     note: "takes less time than scraping your windshield",
     path: "/signup",
   },
@@ -56,17 +57,14 @@ const COPY: Record<AuthMode, { title: string; head: string; blurb: string; note:
 
 const fieldCls =
   "flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 focus-within:border-neutral-400";
-const inputCls = "w-full bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400";
+const inputCls = "w-full bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-500";
 
 /** Icon + input, the shape every field on these four screens takes. */
-function Field({
-  icon: Icon,
-  ...props
-}: { icon: typeof Mail } & React.InputHTMLAttributes<HTMLInputElement>) {
+function Field({ icon: Icon, ...props }: { icon: typeof Mail } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className={fieldCls}>
       <Icon className="size-4 shrink-0 text-neutral-400" />
-      <input className={inputCls} {...props} />
+      <input className={inputCls} aria-label={props.placeholder} {...props} />
     </label>
   );
 }
@@ -98,9 +96,9 @@ function AuthShell({ mode, children }: { mode: AuthMode; children: React.ReactNo
   const copy = COPY[mode];
   return (
     <main
-      className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-16"
+      className="font-ui relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-16"
       style={{
-        background: `linear-gradient(${NAVY}e0, ${NAVY}f0), url("/images/hero-night.webp") center/cover`,
+        background: `linear-gradient(${NAVY}e0, ${NAVY}f0), url("/images/toronto-plow.webp") center/cover`,
       }}
     >
       <div className="paper-grid-dark absolute inset-0 opacity-40" />
@@ -117,7 +115,7 @@ function AuthShell({ mode, children }: { mode: AuthMode; children: React.ReactNo
           and the `font-hand` note below — so on a 26px-radius card it just rendered as a grey
           slab overhanging the corners. Removed; the card's own shadow lifts it fine.
         */}
-        <div className="rounded-[26px] bg-[#fdfaf3] p-8 shadow-2xl ring-1 ring-black/10 sm:p-10">
+        <div className="rounded-[26px] bg-white p-8 shadow-2xl ring-1 ring-black/10 sm:p-10">
           <a
             href="/"
             className="font-mono2 mb-8 inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.2em] text-neutral-500 hover:text-neutral-800"
@@ -130,11 +128,13 @@ function AuthShell({ mode, children }: { mode: AuthMode; children: React.ReactNo
               className="flex size-11 items-center justify-center rounded-xl text-white shadow-lg"
               style={{ background: ICE }}
             >
-              <Snowflake className="size-5" />
+              <img className="size-6" alt="" src="/images/brand/logo-mark.webp" />
             </span>
             <div>
               <p className="font-display text-xl font-semibold text-neutral-900">National Snow Removal</p>
-              <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-500">Customer portal</p>
+              <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-neutral-500">
+                Client & office sign in
+              </p>
             </div>
           </div>
 
@@ -144,7 +144,9 @@ function AuthShell({ mode, children }: { mode: AuthMode; children: React.ReactNo
           {children}
         </div>
 
-        <p className="font-hand mt-6 rotate-[-1.5deg] text-center text-2xl leading-snug text-white/85">{copy.note}</p>
+        <p className="font-hand mt-6 rotate-[-1.5deg] text-center text-2xl leading-snug text-white/85">
+          {copy.note}
+        </p>
       </motion.div>
     </main>
   );
@@ -155,6 +157,8 @@ function AuthShell({ mode, children }: { mode: AuthMode; children: React.ReactNo
 function Credentials({ mode }: { mode: "login" | "signup" }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -168,7 +172,7 @@ function Credentials({ mode }: { mode: "login" | "signup" }) {
     try {
       const data = await api<{ user: { role: string } }>(`/api/auth/${isSignup ? "signup" : "login"}`, {
         method: "POST",
-        body: isSignup ? { name, email, phone, password } : { email, password },
+        body: isSignup ? { name, email, phone, password, address, city } : { email, password },
       });
       window.location.href = data.user.role === "admin" ? "/admin" : "/dashboard";
     } catch (err) {
@@ -209,19 +213,42 @@ function Credentials({ mode }: { mode: "login" | "signup" }) {
             autoComplete="tel"
           />
         )}
+        {isSignup && (
+          <>
+            <Field
+              icon={MapPin}
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              required={!!city}
+              placeholder="Service address (optional)"
+              autoComplete="street-address"
+            />
+            <Field
+              icon={MapPin}
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              required={!!address}
+              placeholder="City"
+              autoComplete="address-level2"
+            />
+          </>
+        )}
         <Field
           icon={Lock}
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={isSignup ? "Password (6+ characters)" : "Password"}
+          placeholder={isSignup ? "Password (10+ characters)" : "Password"}
           autoComplete={isSignup ? "new-password" : "current-password"}
           required
         />
 
         {!isSignup && (
           <p className="-mt-1 text-right">
-            <a href="/forgot-password" className="text-xs font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-4 hover:text-neutral-800">
+            <a
+              href="/forgot-password"
+              className="text-xs font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-4 hover:text-neutral-800"
+            >
               Forgot your password?
             </a>
           </p>
@@ -254,6 +281,7 @@ function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailEnabled, setEmailEnabled] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
@@ -261,7 +289,8 @@ function ForgotPassword() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/forgot", { method: "POST", body: { email } });
+      const result = await api("/api/auth/forgot", { method: "POST", body: { email } });
+      setEmailEnabled(!!result.emailEnabled);
       setSent(email.trim());
     } catch (err) {
       setError(errorMessage(err));
@@ -277,22 +306,17 @@ function ForgotPassword() {
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#1b7a3d]" />
           <div className="min-w-0">
             <p className="text-sm font-semibold text-neutral-900">Request received</p>
-            {/*
-              Careful with this copy. There is no mail transport wired up in this project, so
-              "check your inbox" would be a promise the server cannot keep — see the comment on
-              /auth/forgot in src/server/api.ts. It says what actually happens instead, and it
-              never confirms whether the address has an account.
-            */}
+
             <p className="mt-1 text-sm leading-relaxed text-neutral-600">
-              If <span className="font-medium text-neutral-800">{sent}</span> is on an account, a reset link is
-              waiting on our dispatch console. Call{" "}
+              If <span className="font-medium text-neutral-800">{sent}</span> is on an account,{" "}
+              {emailEnabled ? "check your inbox for a reset link. If it doesn’t arrive, call" : "call"}{" "}
               <a
                 href={CONTACT.phoneHref}
                 className="font-semibold whitespace-nowrap text-neutral-900 underline underline-offset-2"
               >
                 {CONTACT.phone}
               </a>{" "}
-              and we'll confirm it's you and pass it over. Links expire an hour after they're made.
+              to confirm your identity and get a link. Links expire after one hour.
             </p>
           </div>
         </div>
@@ -385,14 +409,14 @@ function ResetPassword() {
     // Checked up front so an expired link says so before anyone picks a password and types it
     // twice, which is the whole reason /auth/reset/:token exists as a GET.
     api<{ valid: boolean; reason?: InvalidReason; email?: string; origin?: string }>(
-      `/api/auth/reset/${encodeURIComponent(token)}`
+      `/api/auth/reset/${encodeURIComponent(token)}`,
     )
       .then((d) => {
         if (!live) return;
         setCheck(
           d.valid
             ? { state: "valid", email: d.email ?? "", origin: d.origin ?? "customer" }
-            : { state: "invalid", reason: d.reason ?? "unknown" }
+            : { state: "invalid", reason: d.reason ?? "unknown" },
         );
       })
       .catch(() => {
@@ -443,7 +467,10 @@ function ResetPassword() {
           >
             Request a new link
           </a>
-          <a href={CONTACT.phoneHref} className="text-sm font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-4 hover:text-neutral-800">
+          <a
+            href={CONTACT.phoneHref}
+            className="text-sm font-medium text-neutral-500 underline decoration-neutral-300 underline-offset-4 hover:text-neutral-800"
+          >
             Call {CONTACT.phone}
           </a>
         </div>
@@ -461,9 +488,9 @@ function ResetPassword() {
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        placeholder="New password (6+ characters)"
+        placeholder="New password (10+ characters)"
         autoComplete="new-password"
-        minLength={6}
+        minLength={10}
         required
       />
       <Field
@@ -512,13 +539,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
   return (
     <AuthShell mode={mode}>
-      {mode === "forgot" ? (
-        <ForgotPassword />
-      ) : mode === "reset" ? (
-        <ResetPassword />
-      ) : (
-        <Credentials mode={mode} />
-      )}
+      {mode === "forgot" ? <ForgotPassword /> : mode === "reset" ? <ResetPassword /> : <Credentials mode={mode} />}
     </AuthShell>
   );
 }
