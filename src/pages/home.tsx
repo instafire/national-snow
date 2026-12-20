@@ -1163,7 +1163,7 @@ function LocationCard({
 
   return (
     <motion.article
-      className="tour-card glass-dark-snow"
+      className="tour-card"
       inert={!active}
       aria-hidden={!active}
       aria-label={loc.name}
@@ -1197,16 +1197,13 @@ function LocationCard({
         </p>
       </div>
       <div className="p-6 pt-3 md:p-7 md:pt-3">
-        <h3 className="font-display text-2xl tracking-tight" style={{ color: PAPER }}>
+        <h3 className="font-display text-2xl tracking-tight">
           {loc.name}
         </h3>
         <p className="tour-description">{loc.desc}</p>
         <div className="tour-tools">
           {loc.chips.map((c) => (
-            <span
-              key={c}
-              className="font-mono2 rounded-full border border-white/20 bg-[oklch(0.17_0.03_255/0.62)] px-3 py-1.5 text-[10px] uppercase tracking-[0.12em] text-white/90"
-            >
+            <span key={c} className="font-mono2 rounded-full border uppercase">
               {c}
             </span>
           ))}
