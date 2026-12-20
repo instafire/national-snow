@@ -2301,77 +2301,50 @@ function Pricing() {
 
 /* ------------------------------- credentials -------------------------------- */
 
-/*
- * Its own section rather than a block appended to Pricing, because Pricing positions two
- * peeking cards at `top-1/4` and `bottom-1/4` of its own box — growing that section slides both
- * of them, and it is `overflow-hidden`, so the movement shows up as a change in how much of
- * each card is clipped.
- *
- * Placed here, last on the light half of the page, so the marks are the final thing read before
- * the navy CTA asks for an email. Trust marks work at the point of commitment, not at the top of
- * a page where nobody has decided anything yet.
- *
- * White tiles on the warm PAPER for two reasons: three of the four marks are drawn for white
- * (BBB brings its own white box, which floats oddly on a warm ground), and a tile per mark gives
- * four differently-proportioned lockups a shared silhouette.
- */
 function Credentials() {
   return (
     <section
+      id="credentials"
       aria-labelledby="credentials-heading"
-      className="relative border-t border-neutral-900/8 py-14 md:py-16"
+      className="relative border-t border-neutral-900/8 px-4 py-12 sm:px-8 md:py-16"
       style={{ background: PAPER }}
     >
-      <div className="mx-auto max-w-5xl px-6">
-        <h2
-          id="credentials-heading"
-          className="font-mono2 text-center text-[11px] uppercase tracking-[0.28em] text-neutral-600"
-        >
-          Accredited, insured & member-certified
-        </h2>
-        {/* Grid on small screens, row on wide ones. As a wrapping flex row the four tiles broke
-            2-and-2 with each row sized to its own content, so the block ended up visibly ragged
-            down both edges. A 2-column grid with full-width tiles makes all four identical. */}
-        <ul className="mt-8 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center md:gap-5">
-          {CERTIFICATIONS.map(({ src, alt, label, href, scale }) => {
-            /* One class list for both branches, so the tile cannot drift between the linked and
-               unlinked cases — which it will be, the moment the real issuer URLs arrive. */
-            const tile =
-              "flex h-[86px] w-full items-center justify-center rounded-2xl bg-white px-6 shadow-sm ring-1 ring-neutral-900/8 sm:w-auto md:px-8";
-            const mark = (
-              <img
-                src={src}
-                alt={alt}
-                /* Height is the controlled dimension and width follows, since the four marks
-                   have different aspect ratios. `scale` trims WSIB's heavier lockup. */
-                style={{ height: `${Math.round(42 * scale)}px` }}
-                className="w-auto"
-                loading="lazy"
-                decoding="async"
-              />
-            );
-            return (
-              <li key={label} className="w-full sm:w-auto">
-                {href ? (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    title={label}
-                    className={`${tile} transition hover:-translate-y-0.5 hover:shadow-md`}
-                  >
-                    {mark}
-                  </a>
-                ) : (
-                  <div title={label} className={tile}>
-                    {mark}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <h2
+        id="credentials-heading"
+        className="font-mono2 flex items-center justify-center gap-4 text-center text-xs font-medium uppercase tracking-[0.2em] text-slate-700"
+      >
+        <span className="h-px w-10 bg-slate-400/60" />
+        Our credentials
+        <span className="h-px w-10 bg-slate-400/60" />
+      </h2>
+      <ul className="mx-auto mt-7 grid max-w-6xl grid-cols-2 gap-px overflow-hidden rounded-3xl bg-slate-200 shadow-sm min-[60rem]:grid-cols-[1fr_1.32fr_0.9fr_1fr]">
+        {CERTIFICATIONS.map(({ src, alt, label, href, width }) => (
+          <li key={src} className="min-w-0 bg-white">
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group flex h-full flex-col items-center px-3 py-6 text-slate-600 hover:text-blue-800 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-blue-700 sm:px-6 sm:py-8"
+            >
+              <span className="grid h-16 w-full min-w-0 grid-cols-1 place-items-center sm:h-20">
+                <img
+                  src={src}
+                  alt={alt}
+                  width={width}
+                  className="h-auto max-h-full max-w-full object-contain"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </span>
+              <span className="mt-3 flex items-center gap-1 text-center text-xs font-medium group-hover:underline group-hover:underline-offset-4 sm:text-sm">
+                {label}
+                <ArrowUpRight size={14} aria-hidden="true" className="shrink-0" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -2475,6 +2448,9 @@ function QuoteFooter() {
               © {new Date().getFullYear()} National Snow Removal Inc. · {CONTACT.yard}, {CONTACT.city}
             </span>
           </div>
+          <p className="max-w-3xl text-xs leading-relaxed text-white/70">
+            The Workplace Safety and Insurance Board’s logo is a trademark owned by the Workplace Safety and Insurance Board of Ontario.
+          </p>
         </div>
         <div className="flex flex-wrap gap-3">
           <a href="/privacy" className="text-sm text-white/80 self-center">Privacy</a>

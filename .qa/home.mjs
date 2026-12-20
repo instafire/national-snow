@@ -97,3 +97,28 @@ export async function checkFilms(page) {
   await page.waitForFunction(() => Array.from(document.querySelectorAll("video")).every((v) => v.paused));
   console.log("Map opening, six inline videos, hero quote, offscreen and reduced motion playback OK");
 }
+
+export async function checkCredentials(page) {
+  const section = page.locator("#credentials");
+  await section.scrollIntoViewIfNeeded();
+  const marks = await section.locator("a img").evaluateAll(async (imgs) => {
+    await Promise.all(imgs.map((img) => img.decode()));
+    return imgs.map((img) => {
+      const { width, height, top } = img.getBoundingClientRect();
+      const cell = img.closest("li").getBoundingClientRect();
+      return {
+        name: img.alt,
+        host: img.closest("a").hostname,
+        center: top + height / 2 - cell.top,
+        ratio: (width / height) * (img.naturalHeight / img.naturalWidth),
+        fits: width > 0 && height > 0 && width <= cell.width,
+      };
+    });
+  });
+  assert.deepEqual(marks.map((m) => m.host), ["www.bbb.org", "landscapeontario.com", "www.sima.org", "www.wsib.ca"]);
+  for (const m of marks) {
+    assert.ok(m.name && m.fits && Math.abs(m.ratio - 1) < 0.02, "Bad credential size: " + m.name);
+    assert.ok(Math.abs(m.center - marks[0].center) < 1, "Unaligned credential: " + m.name);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+}

@@ -1,4 +1,4 @@
-import { showPlace, checkFilms } from "./home.mjs";
+import { showPlace, checkFilms, checkCredentials } from "./home.mjs";
 import { extended } from "./extra.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -216,8 +216,9 @@ try {
   for (const w of [320, 360, 390, 768, 1024, 1100, 1280, 1920]) {
     await page.setViewportSize({ width: w, height: w < 1200 ? 800 : 950 });
     await shot(page, "width" + w);
+    await checkCredentials(page);
   }
-  console.log("layout OK");
+  console.log("Layout and four credential logos at eight widths OK");
   await extended(browser, baseURL, admin);
 } catch (e) {
   console.log(e.stack.slice(0, 1250));

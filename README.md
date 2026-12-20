@@ -28,6 +28,19 @@ The homepage opens on the original illustrated GTA coverage map. Choose a city f
 
 Select **Watch our crew** to jump to the snowblower and plow videos. Use the two labelled buttons to switch between them. The fleet, dispatch, visit and driveway clips follow as you scroll. Muted clips play only while visible. The floating bar keeps the quote form and playback control within reach. Pause stops both the footage and snowfall. Visitors who prefer reduced motion start with still posters.
 
+### Credential logos
+
+The four files in `public/images/brand/cert-*` are local copies of issuer artwork. Use these sources for updates instead of extracting the old composite JPEG.
+
+| Organization | Original asset | Link on the site |
+| --- | --- | --- |
+| BBB | [Accredited Business seal](https://m.bbb.org/brand/seals/Accredited_Business_Seal_NoRating_RGB.svg) | [National Snow Removal Inc. profile and rating](https://www.bbb.org/ca/on/brampton/profile/snow-removal-services/national-snow-removal-inc-0107-1372618) |
+| Landscape Ontario | [Association wordmark](https://landscapeontario.com/wp-content/uploads/2025/10/LO-Logo.svg) | [Landscape Ontario](https://landscapeontario.com/) |
+| SIMA | [Black wordmark](https://www.sima.org/hubfs/SIMA%20Logos/SIMA_black_logo_small.png) | [Snow & Ice Management Association](https://www.sima.org/) |
+| WSIB | [Shield and wordmark](https://www.wsib.ca/themes/custom/de_theme/logo.svg) | [WSIB Ontario](https://www.wsib.ca/en) |
+
+The association and insurance links open the organizations’ homepages. The company’s membership and coverage details come from its supplied materials. Keep the labels in `src/lib/company.ts` current and retain the [WSIB trademark notice](https://www.wsib.ca/en/terms-use) in the footer.
+
 ## Working a storm
 
 1. **Quotes inbox.** Search by name, service, phone or location. Record a CAD price and private office notes. Contact the lead and update the stage. Saving the price alone does not email the lead. Signed-in quote requests appear on that account. Guest quotes stay separate until the office sets up a customer.

@@ -35,59 +35,35 @@ export const COMPANY_STATS = {
  */
 export const REVIEW_COUNT: number | null = null;
 
-/**
- * Credential marks, from the logo strip the owner supplied on 2026-08-28.
- *
- * These are factual claims about the business in the same way the stats above are, so the same
- * rule applies: nothing here beyond what the supplied artwork actually shows. In particular
- * there are deliberately no membership numbers, no "accredited since" dates and no claim about
- * what any of them covers — none of that was provided, and a credential is exactly the kind of
- * thing a visitor may check.
- *
- * `href` is null for all four on purpose. Linking a trust mark to the issuer's own directory is
- * the convention and is worth doing, but it needs the real profile URLs; a guessed link that
- * 404s or lands on a different company is worse than no link. The component renders a plain
- * image when href is null and an anchor when it isn't, so filling these in is the only change
- * needed.
- *
- * `scale` balances the row optically. Equal pixel heights do not read as equal weight: all four
- * are two-line lockups, but WSIB's is the most compact and set in the heaviest face, so at a
- * common height it carries visibly more mass than the others. These multiply a single base
- * height in the component.
- */
-export const CERTIFICATIONS: {
-  src: string;
-  alt: string;
-  label: string;
-  href: string | null;
-  scale: number;
-}[] = [
+// Keep the issuer artwork at its original aspect ratio. The Landscape Ontario wordmark
+// is almost six times as wide as it is tall. Only BBB links to a business-specific profile.
+export const CERTIFICATIONS = [
   {
-    src: "/images/brand/cert-bbb.webp",
-    alt: "Better Business Bureau Accredited Business, A+ rating",
-    label: "BBB Accredited · A+",
-    href: null,
-    scale: 1,
+    src: "/images/brand/cert-bbb.svg",
+    alt: "Better Business Bureau Accredited Business",
+    label: "A+ BBB rating",
+    href: "https://www.bbb.org/ca/on/brampton/profile/snow-removal-services/national-snow-removal-inc-0107-1372618",
+    width: 156,
   },
   {
-    src: "/images/brand/cert-landscape-ontario.webp",
-    alt: "Landscape Ontario Horticultural Trades Association member",
-    label: "Landscape Ontario member",
-    href: null,
-    scale: 1.05,
+    src: "/images/brand/cert-landscape-ontario.svg",
+    alt: "Landscape Ontario Horticultural Trades Association",
+    label: "LO member",
+    href: "https://landscapeontario.com/",
+    width: 250,
   },
   {
-    src: "/images/brand/cert-sima-ink.webp",
-    alt: "SIMA — Snow & Ice Management Association member",
+    src: "/images/brand/cert-sima.png",
+    alt: "SIMA, Snow & Ice Management Association",
     label: "SIMA member",
-    href: null,
-    scale: 1,
+    href: "https://www.sima.org/",
+    width: 140,
   },
   {
-    src: "/images/brand/cert-wsib.webp",
-    alt: "WSIB Ontario coverage",
-    label: "WSIB covered",
-    href: null,
-    scale: 0.86,
+    src: "/images/brand/cert-wsib.svg",
+    alt: "WSIB Ontario",
+    label: "WSIB coverage",
+    href: "https://www.wsib.ca/en",
+    width: 146,
   },
-];
+] as const;
