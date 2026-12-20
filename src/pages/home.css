@@ -192,7 +192,6 @@ html:has(dialog[open]) {
 }
 .hero-copy {
   width: min(56%, 840px);
-  animation: rise 0.72s cubic-bezier(0.17, 0.6, 0.25, 1) both;
 }
 @keyframes rise {
   from {
@@ -203,9 +202,6 @@ html:has(dialog[open]) {
     transform: none;
     opacity: 1;
   }
-}
-.snow-still .snowflake {
-  animation-play-state: paused;
 }
 .overline,
 .down-link {
@@ -422,10 +418,19 @@ footer em {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation: fade-in 0.45s ease-out;
+  animation: service-reveal 0.58s ease-out;
 }
 @keyframes fade-in {
   from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes service-reveal {
+  from {
+    transform: scale(1.045);
     opacity: 0.3;
   }
   to {
@@ -831,9 +836,6 @@ footer em {
     border-top: none;
   }
   .quiet-motion {
-    position: absolute;
-    right: 0;
-    bottom: 88px;
     background: #09172abb;
   }
   .trust-row {

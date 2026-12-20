@@ -60,6 +60,9 @@ export async function extended(browser, baseURL, admin) {
     await admin.setViewportSize({ width: 1280, height: 900 });
     await goto(p, "/");
     await scan(p, "home");
+    await click(p, "First light");
+    await scan(p, "sunrise");
+    await click(p, "Night shift");
     // Simulate a dropped connection, then retry with the same contact details.
     await click(p, "Get a free quote");
     await click(p, "Continue");

@@ -1,0 +1,371 @@
+.morning-reveal,
+.winter-air,
+.hero-shade::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.morning-reveal {
+  z-index: -2;
+  background: #0c233b;
+  mask-image: linear-gradient(100deg, transparent 40%, black 60%);
+  mask-size: 300% 100%;
+  mask-position: 0% 0;
+  transition: mask-position 1.2s cubic-bezier(0.45, 0, 0.2, 1);
+}
+.first-light .morning-reveal {
+  mask-position: 100% 0;
+}
+.hero-shade::before {
+  content: "";
+  background:
+    linear-gradient(180deg, #0619329e, transparent 22%),
+    linear-gradient(90deg, #051d38a3 12%, #06193154 43%, transparent 69%);
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+.first-light .hero-shade::before {
+  opacity: 1;
+}
+.hero-copy em {
+  transition: color 0.85s;
+}
+.first-light .hero-copy em {
+  color: #ffe1b5;
+}
+.hero-copy > * {
+  animation: rise 0.74s cubic-bezier(0.2, 0.68, 0.23, 1) both;
+}
+.hero-copy h1 {
+  animation-delay: 0.075s;
+  margin-bottom: calc(23px + 0.13em);
+}
+.hero-copy .hero-text {
+  animation-delay: 0.16s;
+}
+.hero-copy .hero-actions {
+  animation-delay: 0.23s;
+}
+.hero-accent {
+  position: relative;
+  white-space: nowrap;
+}
+.hero-accent svg {
+  position: absolute;
+  width: 104%;
+  left: -2%;
+  bottom: -0.075em;
+  fill: none;
+  stroke: var(--amber);
+  stroke-linecap: round;
+  stroke-width: 4;
+  overflow: visible;
+}
+.hero-accent path,
+.map-route path {
+  stroke-dasharray: 1;
+  animation: trace-path 0.75s 0.69s ease-out backwards;
+}
+.hero-accent path + path {
+  stroke-width: 1.8;
+  animation-delay: 0.86s;
+}
+@keyframes trace-path {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.desktop-links a {
+  position: relative;
+}
+.desktop-links a::after {
+  position: absolute;
+  content: "";
+  background: var(--amber);
+  inset: auto 0 -7px;
+  height: 2px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.25s;
+}
+.desktop-links a:is(:hover, :focus-visible)::after {
+  transform: scaleX(1);
+}
+.cta svg,
+.inline-action svg,
+.down-link svg {
+  transition: transform 0.25s;
+}
+:is(.cta, .inline-action):hover svg {
+  transform: translate(2px, -2px);
+}
+.down-link:hover svg {
+  transform: translateY(3px);
+}
+.scene-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.scene-controls :is(.down-link, .quiet-motion) {
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid #ffffff5e;
+  color: white;
+}
+.scene-controls :is(.down-link, .quiet-motion):hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.time-picker {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border: 1px solid #ffffff5e;
+  border-radius: 32px;
+  background: #081c32d9;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 6px 28px #020c1833;
+}
+.time-picker::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 24px;
+  z-index: -1;
+  background: #d9eeff;
+  transition:
+    transform 0.45s cubic-bezier(0.23, 0.82, 0.23, 1),
+    background 0.45s;
+}
+.first-light .time-picker::before {
+  transform: translateX(100%);
+  background: #ffca69;
+}
+.time-picker button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  height: 36px;
+  border-radius: 20px;
+  padding-inline: 15px;
+  white-space: nowrap;
+  transition: color 0.26s;
+}
+.time-picker button[aria-pressed="true"] {
+  color: var(--midnight);
+}
+.time-picker button[aria-pressed="false"]:hover {
+  color: var(--amber);
+}
+.time-picker svg {
+  transition: transform 0.4s;
+}
+.time-picker button:hover svg {
+  transform: rotate(-12deg);
+}
+.map-route {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.map-route path {
+  animation: trace-path 0.8s ease-out backwards;
+}
+
+/* The road stays 10% from the bottom of the illustration, including on mobile. */
+#faq .band {
+  padding-bottom: clamp(18px, 3.4vw, 52px);
+}
+.ns-site footer .band {
+  padding-top: clamp(40px, 4vw, 72px);
+}
+.toronto-street {
+  position: relative;
+  height: max(236px, 25.69445vw);
+  overflow: hidden;
+  background: linear-gradient(#eff5fa 50%, var(--midnight) 50%);
+}
+.city-art {
+  width: 100%;
+  height: 100%;
+}
+.street-plow {
+  position: absolute;
+  bottom: 8.8%;
+  left: 0;
+  width: max(144px, 15vw);
+  overflow: visible;
+  transform: translateX(55vw);
+  animation: clear-street 15s linear -3.5s infinite;
+}
+.toronto-street .quiet-motion {
+  position: absolute;
+  right: 5%;
+  top: 12%;
+  width: 40px;
+  height: 40px;
+  color: white;
+  background: #102c48db;
+}
+.toronto-street .quiet-motion:hover {
+  color: var(--amber);
+  background: var(--midnight);
+}
+.street-beacon {
+  animation: pulse-light 0.86s ease-in-out infinite alternate;
+}
+.street-wheel {
+  animation: roll-wheel 0.98s linear infinite;
+}
+.street-spray {
+  animation: snow-spray 0.51s linear infinite;
+}
+.street-spray:nth-child(even) {
+  animation-duration: 0.61s;
+  animation-name: snow-mist;
+}
+.toronto-street:not(.driving) :is(.street-plow, .street-beacon, .street-wheel, .street-spray) {
+  animation-play-state: paused;
+}
+@keyframes clear-street {
+  from {
+    transform: translateX(-130%);
+  }
+  to {
+    transform: translateX(101vw);
+  }
+}
+@keyframes roll-wheel {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse-light {
+  from {
+    opacity: 0.32;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes snow-spray {
+  0% {
+    transform: translate(0, 0);
+  }
+  44% {
+    transform: translate(14px, -24px);
+  }
+  100% {
+    transform: translate(30px, 5px);
+    opacity: 0;
+  }
+}
+@keyframes snow-mist {
+  0% {
+    transform: translate(0, 0);
+  }
+  40% {
+    transform: translate(8px, -13px);
+  }
+  100% {
+    transform: translate(18px, 5px);
+    opacity: 0;
+  }
+}
+@media (max-width: 950px) {
+  .street-plow {
+    animation-duration: 10s;
+    animation-delay: -4s;
+    transform: translateX(46vw);
+  }
+}
+@media (max-width: 480px) {
+  .street-plow {
+    animation-duration: 8s;
+  }
+  .street-wheel {
+    animation-duration: 1.1s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .street-spray {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  .time-picker button {
+    padding-inline: 10px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .scene-controls {
+    gap: 7px;
+  }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .trust-row span {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .trust-row span + span {
+    padding-left: 10px;
+    margin-left: 10px;
+  }
+}
+@media (min-width: 721px) and (max-width: 1024px) {
+  .hero-copy .hero-text {
+    max-width: min(44vw, 400px);
+  }
+  .hero-shade {
+    background:
+      linear-gradient(90deg, #031327e6 0%, #03132777 48%, transparent 85%),
+      linear-gradient(0deg, #041528f5, transparent 32%);
+  }
+}
+@media (max-width: 720px) {
+  .hero-copy h1 {
+    margin-bottom: calc(17px + 0.13em);
+  }
+  .scene-controls {
+    position: absolute;
+    bottom: 88px;
+    left: 0;
+    right: 0;
+    justify-content: space-between;
+  }
+  .time-picker button {
+    height: 34px;
+  }
+  .scene-controls .quiet-motion {
+    margin-left: auto;
+  }
+  .hero-shade::before {
+    background: linear-gradient(#0a1e37a8 39%, transparent 60%);
+  }
+}
+@media (max-width: 360px) {
+  .time-picker button {
+    padding-inline: 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+}

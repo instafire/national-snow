@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -10,6 +10,8 @@ import {
   MapPin,
   Menu,
   Minus,
+  MoonStar,
+  Sunrise,
   Phone,
   Play,
   Plus,
@@ -28,7 +30,10 @@ import { CONTACT } from "@/lib/brand";
 import { COMPANY_STATS, yearsRunning, CERTIFICATIONS } from "@/lib/company";
 import { CITY_MAPS, SERVICE_CATALOG } from "@/lib/city-maps";
 import { useReducedMotion } from "@/lib/site-data";
+import TorontoSkyline from "@/components/toronto-skyline";
+import WinterScene from "@/components/winter-scene";
 import "./home.css";
+import "./winter.css";
 
 const links = [
   ["Services", "services"],
@@ -185,45 +190,33 @@ function CrewFilms() {
   );
 }
 
-const flakes = Array.from({ length: 56 }, (_, i) => {
-  const size = 1 + ((i * 13) % 5) * 0.7;
-  return {
-    left: ((i * 37) % 101) + "%",
-    width: size,
-    height: size,
-    opacity: 0.2 + ((i * 3) % 7) / 12,
-    animationDuration: 8 + ((i * 11) % 18) + "s",
-    animationDelay: -(1 + ((i * 17) % 23)) + "s",
-    "--sway": 40 + ((i * 17) % 130) + "px",
-    filter: i % 6 === 0 ? "blur(1px)" : undefined,
-  } as CSSProperties;
-});
 function Hero() {
   const ref = useRef<HTMLElement>(null);
   const visible = useInView(ref);
   const [paused, setPaused] = useState(false);
+  const [day, setDay] = useState(false);
+  const [morningReady, setMorningReady] = useState(false);
   const reduced = useReducedMotion();
   return (
-    <section className="snow-hero" ref={ref} id="top">
+    <section className={"snow-hero" + (day ? " first-light" : "")} ref={ref} id="top">
       <img
         className="hero-art"
         src="/images/toronto-plow.webp"
         fetchPriority="high"
-        alt="Snowplow on a Toronto street at dawn with the CN Tower in the distance"
+        alt={day ? "" : "A snowplow clearing a Toronto street below the CN Tower"}
       />
+      <div className="morning-reveal">
+        <img
+          className="hero-art"
+          src="/images/toronto-morning.webp"
+          fetchPriority="low"
+          decoding="async"
+          onLoad={() => setMorningReady(true)}
+          alt={day ? "The cleared street at sunrise with the Toronto skyline in the distance" : ""}
+        />
+      </div>
       <div className="hero-shade" />
-      {!reduced && (
-        <div
-          className={
-            "absolute inset-0 pointer-events-none overflow-hidden " + (paused || !visible ? "snow-still" : "")
-          }
-          aria-hidden
-        >
-          {flakes.map((style, i) => (
-            <i key={i} className="snowflake" style={style} />
-          ))}
-        </div>
-      )}
+      {!reduced && <WinterScene day={day} running={visible && !paused} />}
       <div className="wrap hero-center">
         <div className="hero-copy">
           <p className="overline">
@@ -233,7 +226,16 @@ function Hero() {
           <h1>
             Snow removal
             <br />
-            <em>done right.</em>
+            <em>
+              done{" "}
+              <span className="hero-accent">
+                right.
+                <svg viewBox="0 0 240 26" aria-hidden="true">
+                  <path pathLength="1" d="M4 19Q109 -1 235 9" />
+                  <path pathLength="1" d="M40 21Q140 7 215 11" />
+                </svg>
+              </span>
+            </em>
           </h1>
           <p className="hero-text">
             Overnight plowing, shovelling and salting for homes and businesses across Toronto and Peel Region.
@@ -261,18 +263,30 @@ function Hero() {
             {yearsRunning()}+ years of service
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="scene-controls">
+          {morningReady && (
+            <div className="time-picker" role="group" aria-label="Street view">
+              <button aria-pressed={!day} onClick={() => setDay(false)}>
+                <MoonStar size={16} />
+                Night shift
+              </button>
+              <button aria-pressed={day} onClick={() => setDay(true)}>
+                <Sunrise size={17} />
+                First light
+              </button>
+            </div>
+          )}
           {!reduced && (
             <button
               className="quiet-motion"
-              aria-label={paused ? "Resume snowfall" : "Pause snowfall"}
+              aria-label={paused ? "Resume animation" : "Pause animation"}
               onClick={() => setPaused(!paused)}
             >
               {paused ? <Play size={14} /> : <Pause size={14} />}
             </button>
           )}
-          <a href="#services" className="down-link">
-            Explore services <ArrowDown size={16} />
+          <a href="#services" className="down-link" aria-label="Explore services">
+            <ArrowDown size={18} />
           </a>
         </div>
       </div>
@@ -370,8 +384,31 @@ const pins: Record<string, [number, number]> = {
   Markham: [89, 16],
   Ajax: [94, 54],
 };
+function MapRoute({ target, visible }: { target: string; visible: boolean }) {
+  const [x, y] = pins[target];
+  // The pins and illustrated roads use the same 1000 by 430 coordinate system.
+  const end = x * 10 + " " + y * 4.3;
+  const d =
+    x < 30
+      ? "M210 301 C128 265 282 230 " + end
+      : x < 45
+        ? "M210 301 C300 325 269 237 " + end
+        : "M210 301 C300 325 332 275 421 264 S" + (x * 10 - 85) + " " + (y * 4.3 + 60) + " " + end;
+  return (
+    <svg className="map-route" aria-hidden="true" viewBox="0 0 1000 430" preserveAspectRatio="none">
+      {visible && (
+        <g key={target} fill="none" strokeLinecap="round">
+          <path d={d} pathLength="1" stroke="#0b2e51" strokeWidth="7" />
+          <path d={d} pathLength="1" stroke="#ffbc3e" strokeWidth="4" />
+        </g>
+      )}
+    </svg>
+  );
+}
 function Coverage() {
   const map = useRef<HTMLDivElement>(null);
+  const [target, setTarget] = useState("Toronto");
+  const visible = useInView(map, { once: true, amount: 0.18 });
   const reduced = useReducedMotion();
   const pan = (dir: number) =>
     map.current?.scrollBy({ left: dir * map.current.clientWidth * 0.7, behavior: reduced ? "instant" : "smooth" });
@@ -400,9 +437,14 @@ function Coverage() {
               src="/images/snow-map.jpg"
               alt="Illustrated map of our service area from Oakville to Ajax"
             />
+            <MapRoute target={target} visible={visible} />
             {Object.entries(pins).map(([name, [x, y]]) => (
               <button
                 className="city-pin"
+                onPointerEnter={(event) => {
+                  if (event.pointerType !== "touch") setTarget(name);
+                }}
+                onFocus={() => setTarget(name)}
                 key={name}
                 style={{ left: x + "%", top: y + "%" }}
                 onClick={(event) => {
@@ -620,6 +662,7 @@ function FAQ() {
 function Footer() {
   return (
     <footer id="quote">
+      <TorontoSkyline />
       <div className="wrap band">
         <div className="section-pair">
           <h2>

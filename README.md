@@ -22,6 +22,12 @@ A new development database contains sample records. Keep it on your own computer
 
 Use separate browser profiles or a private window to try both roles at once. A single browser profile shares its login across tabs. For a fresh demo, start with a new, unused development database path.
 
+## Homepage artwork
+
+**Night shift** shows the plow at work. **First light** reveals the cleared street. These are generated Toronto illustrations. The picker appears once the second image loads. Keep the two WebP files in `public/images` aligned at 2:1 if you replace them. The lamp and spray coordinates in `src/components/winter-scene.tsx` follow the crop of the original plow.
+
+The map highlights a connection from the yard when a visitor points to a city or focuses it with the keyboard. These illustrative lines have no connection to dispatch. The footer uses original SVG artwork in `src/components/toronto-skyline.tsx`. Both animated scenes have pause controls and respect the device’s reduced motion setting.
+
 ## Working a storm
 
 1. **Quotes inbox.** Search by name, service, phone or location. Record a CAD price and private office notes. Contact the lead and update the stage. Saving the price alone does not email the lead. Signed-in quote requests appear on that account. Guest quotes stay separate until the office sets up a customer.
@@ -37,7 +43,7 @@ Schedules use Toronto local time. The server stores each instant in UTC and reje
 
 Keep development and production settings separate. The [environment example](.env.example) describes the server settings. Configure production secrets through the host and keep them out of source control. Avoid pointing a dev server at production data or SMTP.
 
-1. **Confirm public details.** Check the service area, phone and address, response targets, insurance and certification claims, testimonials, photo usage and privacy wording with the business. The Toronto plow hero is generated artwork. The year 2012 was inferred from the existing 14-year figure in 2026. Verify the appropriate Open-Meteo data plan for the deployed site.
+1. **Confirm public details.** Check the service area, phone and address, response targets, insurance and certification claims, testimonials, photo usage and privacy wording with the business. The year 2012 was inferred from the existing 14-year figure in 2026. Verify the appropriate Open-Meteo data plan for the deployed site.
 2. **Prepare storage.** Use one application process with a persistent, writable local disk. Keep the database outside `dist` and `public`. The default paths are `data/development.db` for local work and `data/national-snow.db` for production. Set `NATIONAL_SNOW_DB_PATH` if the persistent volume lives elsewhere.
 3. **Protect records.** Back up any existing database before starting this version. Use a SQLite-aware backup or stop the service and preserve the database and its WAL files together. Keep backups private and test a restore. Startup adds missing fields and tables. Review existing appointments for the correct Toronto time and verify any legacy external photo URLs before opening access. A database containing demo logins needs review before migration.
 4. **Create the owner login.** Set `ADMIN_EMAIL` to a mailbox the owner controls and `ADMIN_PASSWORD` to a unique secret of at least 16 characters. Production creates only the administrator on an empty database. Once the account exists, changing the environment secret does not reset its password. Remove the bootstrap secret from the running configuration once setup is complete.
