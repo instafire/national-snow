@@ -337,7 +337,7 @@ export default function CityScene({
 
       <div
         ref={boxRef}
-        className="absolute inset-0 overflow-x-auto overflow-y-hidden [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="absolute inset-0 overflow-x-auto overflow-y-hidden"
       >
         <div className="relative h-full" style={{ width: Math.max(rect.w + rect.left * 2, 1) }}>
           <motion.div

@@ -128,7 +128,7 @@ export default function ConditionsBanner() {
           role="region"
           aria-label="Forecast by city"
           tabIndex={0}
-          className="mt-8 -mx-6 overflow-x-auto px-6 pb-2 [scrollbar-width:thin]"
+          className="mt-8 -mx-6 overflow-x-auto px-6 pb-2"
         >
           <ul className="flex w-max items-stretch gap-2">
             {cities.map((c, i) => (
