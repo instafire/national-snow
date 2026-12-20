@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -20,6 +22,10 @@ import {
 } from "motion/react";
 import {
   ArrowUpRight,
+  ArrowRight,
+  ArrowLeft,
+  Play,
+  Pause,
   Briefcase,
   Building2,
   AtSign,
@@ -47,7 +53,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { MapIntro, PaintedRoute } from "@/components/map-tour";
 import "./home.css";
+import "./tour.css";
 import { useReducedMotion } from "@/lib/site-data";
 import { SERVICE_CATALOG } from "@/lib/city-maps";
 import QuoteDialog, { openQuote } from "@/components/quote-dialog";
@@ -59,6 +67,8 @@ import { CERTIFICATIONS, COMPANY_STATS, REVIEW_COUNT, yearsRunning } from "@/lib
 
 
 /* ---------------------------------- utils --------------------------------- */
+
+const PauseContext = createContext(false);
 
 function Snowfall({ count = 42, className = "" }: { count?: number; className?: string }) {
   const flakes = useMemo(
@@ -158,6 +168,7 @@ const SOCIALS = [
 const MENU_LINKS = [
   { label: "Our Services", href: "#services" },
   { label: "Coverage Map", href: "#coverage" },
+  { label: "Watch our crew", href: "#hero" },
   { label: "Why Us", href: "#why-us" },
   { label: "Testimonials", href: "#crew" },
   { label: "FAQ", href: "#faq" },
@@ -170,7 +181,9 @@ const MENU_PORTAL = [
   { label: "Create an account", href: "/signup" },
 ];
 
-function FloatingNav() {
+function FloatingNav({ onToggle }: { onToggle: () => void }) {
+  const paused = useContext(PauseContext);
+  const { scrollYProgress } = useScroll();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -200,12 +213,12 @@ function FloatingNav() {
         initial={{ y: 80, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ delay: 0.15, type: "spring", stiffness: 140, damping: 18 }}
-        className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2"
+        aria-label="Quick actions" className="snow-dock fixed bottom-5 left-1/2 z-50 -translate-x-1/2"
       >
         <div className="glass-light-strong flex items-center gap-2 rounded-full p-1.5 shadow-[0_18px_50px_-24px_oklch(0.2_0.04_250/0.55)]">
           <a
             href="#top"
-            className="flex size-11 items-center justify-center rounded-full shadow-inner"
+            className="dock-top relative flex size-11 items-center justify-center rounded-full shadow-inner"
             style={{ background: ICE }}
             aria-label="National Snow Removal — back to top"
           >
@@ -216,6 +229,9 @@ function FloatingNav() {
               where a ~24px square is the right shape for it. Decorative here — the anchor
               already carries the accessible name, so alt is empty to avoid announcing it twice.
             */}
+            <svg aria-hidden="true" viewBox="0 0 50 50" className="dock-progress">
+              <motion.circle cx="25" cy="25" r="23" stroke="#e09f39" strokeWidth="3" strokeLinecap="round" fill="none" style={{pathLength:scrollYProgress}} />
+            </svg>
             <img
               src="/images/brand/logo-mark.webp"
               alt=""
@@ -237,7 +253,12 @@ function FloatingNav() {
             className="whitespace-nowrap rounded-full px-4 py-3 text-sm font-medium text-[oklch(0.98_0.01_88)] transition-colors hover:brightness-110 sm:px-7"
             style={{ background: INK }}
           >
-            Get a Free Quote
+            Get a Free Quote <ArrowUpRight size={16} />
+          </button>
+          <button type="button" onClick={onToggle} className="dock-playback"
+            title={paused ? "Play videos and snow" : "Pause videos and snow"}
+            aria-label={paused ? "Play videos and snow" : "Pause videos and snow"}>
+            {paused ? <Play size={16} fill="currentColor"/> : <Pause size={16} fill="currentColor" />}
           </button>
           <button
             onClick={() => setOpen(true)}
@@ -342,20 +363,20 @@ function Hero() {
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const p = useSpring(scrollYProgress, { stiffness: 110, damping: 28, restDelta: 0.001 });
 
-  const aOpacity = useTransform(p, [0.32, 0.52], [1, 0]);
+  const aOpacity = useTransform(p, [0.34, 0.54], [1, 0]);
   const aScale = useTransform(p, [0, 0.55], [1, 1.12]);
   const aY = useTransform(p, [0.2, 0.55], [0, -120]);
 
-  const bOpacity = useTransform(p, [0.42, 0.6], [0, 1]);
+  const bOpacity = useTransform(p, [0.34, 0.54], [0, 1]);
   const bScale = useTransform(p, [0.35, 1], [1.18, 1]);
   const bParallax = useTransform(p, [0.6, 1], [0, -60]);
 
-  const scrollPillOpacity = useTransform(p, [0, 0.15], [1, 0]);
+  const staticMotion = useReducedMotion();
   const deskVideoRef = useRef<HTMLVideoElement>(null);
   const roadVideoRef = useRef<HTMLVideoElement>(null);
 
   const visible = useInView(ref);
-  const reduced = useReducedMotion();
+  const paused = useContext(PauseContext);
   const [scene, setScene] = useState("walk");
   useMotionValueEvent(p, "change", (v) => {
     setScene(v < 0.42 ? "walk" : v < 0.52 ? "transition" : "road");
@@ -363,7 +384,7 @@ function Hero() {
   useEffect(() => {
     const walk = deskVideoRef.current, road = roadVideoRef.current;
     function sync() {
-      const play = visible && !reduced && !document.hidden;
+      const play = visible && !paused && !document.hidden;
       if (play && scene !== "road") walk?.play().catch(() => {});
       else walk?.pause();
       if (play && scene !== "walk") road?.play().catch(() => {});
@@ -372,13 +393,13 @@ function Hero() {
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
-  }, [scene, visible, reduced]);
+  }, [scene, visible, paused]);
 
   return (
-    <section ref={ref} id="hero" className="relative h-[280vh]">
+    <section ref={ref} id="hero" className="relative h-[280vh] bg-[#091e34]">
       <div className="sticky top-0 h-screen overflow-hidden">
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 hidden justify-center px-4 pt-4 md:flex">
-          <div className="glass-light pointer-events-auto flex items-center gap-4 rounded-full px-4 py-2 text-[11px] text-[oklch(0.28_0.03_250)] shadow-sm">
+          <div className="glass-light yard-contact pointer-events-auto flex items-center gap-4 rounded-full px-4 py-2 text-[11px] text-[oklch(0.28_0.03_250)] shadow-sm">
             <span className="font-mono2 uppercase tracking-[0.18em] text-[oklch(0.45_0.03_250)]">
               Brampton yard
             </span>
@@ -422,10 +443,10 @@ function Hero() {
           />
           <motion.div
             style={{ y: aY }}
-            className="film-copy absolute inset-0 flex -translate-y-[1.5vh] flex-col items-center justify-center px-6 text-center"
+            className="film-copy walk-copy absolute inset-0 flex -translate-y-[1.5vh] flex-col items-center justify-center px-6 text-center"
           >
             <p className="font-mono2 mb-4 text-[10px] uppercase tracking-[0.2em] text-white/75">
-              Booking winter 2026/27 · Homes & lots from Caledon to the lake
+              Winter 2026/27 · Peel & the GTA
             </p>
             <h2
               className="font-display text-[7.2vw] leading-[0.92] tracking-tight text-balance text-white drop-shadow-[0_4px_24px_oklch(0.12_0.04_250/0.65)] sm:text-4xl md:text-5xl lg:text-[3.45rem]"
@@ -441,33 +462,23 @@ function Hero() {
               </span>
             </h2>
             <p className="font-ui mx-auto mt-4 max-w-[34ch] text-sm leading-relaxed text-white/85 text-pretty drop-shadow-[0_2px_12px_oklch(0.12_0.04_250/0.5)] md:text-[15px]">
-              National Snow Removal runs overnight routes out of Brampton. Driveways,
-              plazas, and hospital bays across Peel and the GTA, on trigger, every storm.
+              Our Brampton crews plow driveways, shovel walkways and salt parking lots while you sleep.
             </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <div className="walk-actions mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => openQuote("hero")}
                 className="rounded-full px-7 py-3.5 text-sm font-medium text-[oklch(0.18_0.04_250)] shadow-lg transition-transform hover:scale-[1.03]"
                 style={{ background: TUNGSTEN }}
               >
-                Get a Free Quote
+                Get a Free Quote <ArrowUpRight size={17} />
               </button>
               <a
                 href={CONTACT.phoneHref}
                 className="rounded-full border border-white/35 bg-white/12 px-7 py-3.5 text-sm font-medium text-white backdrop-blur-md"
               >
-                Call {CONTACT.phone}
+                <Phone size={15} /> {CONTACT.phone}
               </a>
-            </div>
-          </motion.div>
-          <motion.div
-            style={{ opacity: scrollPillOpacity }}
-            className="scroll-prompt absolute bottom-8 left-8"
-          >
-            <div className="font-mono2 flex items-center gap-2 rounded-full bg-neutral-950/40 px-4 py-1.5 text-[11px] uppercase tracking-[0.2em] text-white/90 backdrop-blur-md">
-              <span className="size-1.5 animate-pulse rounded-full bg-white" />
-              Scroll
             </div>
           </motion.div>
         </motion.div>
@@ -498,7 +509,7 @@ function Hero() {
           />
           <motion.div
             style={{ y: bParallax }}
-            className="film-copy absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+            className="film-copy plow-copy absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
           >
             <h2 className="font-display text-[13vw] leading-[0.92] tracking-tight text-[oklch(0.98_0.01_88)] drop-shadow-[0_4px_24px_oklch(0.18_0.04_250/0.55)] sm:text-7xl md:text-8xl">
               <WordReveal words={["Plow."]} progress={p} range={[0.5, 0.56]} />
@@ -518,20 +529,26 @@ function Hero() {
               all in one call
             </motion.p>
           </motion.div>
-          <motion.p
-            style={{ opacity: useTransform(p, [0.72, 0.82], [0, 0.75]) }}
-            className="font-mono2 absolute bottom-28 left-8 rounded-full bg-neutral-950/35 px-3.5 py-1.5 text-[11px] uppercase tracking-[0.22em] text-white/90 backdrop-blur-sm"
-          >
-            ❆ 24/7 Dispatch Line · {CONTACT.phone}
-          </motion.p>
-          <motion.p
-            style={{ opacity: useTransform(p, [0.72, 0.82], [0, 0.75]) }}
-            className="font-mono2 absolute bottom-28 right-8 hidden rounded-full bg-neutral-950/35 px-3.5 py-1.5 text-[11px] uppercase tracking-[0.22em] text-white/90 backdrop-blur-sm sm:block"
-          >
-            Winter-ready, stress-free
-          </motion.p>
         </motion.div>
 
+        <div className="film-jump" role="group" aria-label="Crew videos">
+          {["Snowblower", "Snowplow"].map((name, i) => (
+            <button
+              key={name}
+              aria-pressed={i === 0 ? scene !== "road" : scene === "road"}
+              onClick={() => {
+                const el = ref.current;
+                if (!el) return;
+                window.scrollTo({
+                  top: el.offsetTop + (el.clientHeight - innerHeight) * (i ? .88 : .06),
+                  behavior: staticMotion ? "instant" : "smooth",
+                });
+              }}
+            >
+              <span className="font-mono2" aria-hidden="true">0{i+1}</span> {name}
+            </button>
+          ))}
+        </div>
         <Snowfall count={36} className="z-10" />
       </div>
     </section>
@@ -593,7 +610,7 @@ function Services() {
         <div className="mb-14 grid items-end gap-8 md:mb-20 md:grid-cols-[minmax(0,1fr)_15.5rem]">
           <div>
             <SectionKicker className="text-[oklch(0.5_0.03_250)]">
-              the work, by the route sheet
+              Our services
             </SectionKicker>
             <motion.h2
               initial={{ opacity: 0, y: 40 }}
@@ -610,12 +627,12 @@ function Services() {
             </motion.h2>
           </div>
           <p className="font-ui text-sm leading-relaxed text-[oklch(0.46_0.03_250)] text-pretty md:text-right">
-            One seasonal contract. Plastic-edge blades, eco salt, photo proof. No 6 a.m. phone tag.
+            Choose a service to request a quote for your property.
           </p>
         </div>
 
         <div>
-          {SERVICES.map(([cat, detail], i) => (
+          {SERVICES.map(([cat, detail, Icon], i) => (
             <motion.button
               key={cat}
               type="button"
@@ -624,11 +641,9 @@ function Services() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.5, delay: i * 0.04 }}
-              className="group relative grid w-full gap-2 border-t border-[oklch(0.27_0.04_250/0.1)] py-7 text-left transition-colors last:border-b hover:bg-[oklch(0.99_0.01_88)] md:grid-cols-[4.5rem_1fr_auto] md:items-baseline md:gap-8 md:py-9"
+              className="service-line"
             >
-              <span className="font-mono2 text-[11px] tabular-nums tracking-[0.18em] text-[oklch(0.55_0.04_248)]">
-                {String(i + 1).padStart(2, "0")}
-              </span>
+              <span className="service-symbol"><Icon size={24} strokeWidth={1.7}/></span>
               <div>
                 <h3 className="font-display text-3xl tracking-tight md:text-[2.15rem]" style={{ color: INK }}>
                   {cat}
@@ -637,16 +652,8 @@ function Services() {
                   {detail}
                 </p>
               </div>
-              <span className="hidden items-center gap-2 self-center md:flex">
-                <span className="font-mono2 text-[10px] uppercase tracking-[0.2em] text-[oklch(0.55_0.03_250)] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                  Get quote
-                </span>
-                <span
-                  className="flex size-10 -translate-x-2 items-center justify-center rounded-full border border-[oklch(0.27_0.04_250/0.12)] opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100"
-                  style={{ color: ICE }}
-                >
-                  <ArrowUpRight className="size-4" />
-                </span>
+              <span className="service-link">
+                <span>Get quote</span><ArrowUpRight size={20} strokeWidth={1.8}/>
               </span>
             </motion.button>
           ))}
@@ -769,7 +776,7 @@ const LOCATIONS: Location[] = [
     accent: "#4a9eff",
     label: "Shopping Plaza",
     area: "Mississauga · Square One",
-    desc: "Full-lot clearing before doors open: scraped, salted and safe by 6 a.m.",
+    desc: "We plow and salt parking lots before the first customers arrive.",
     chips: ["Front-End Loader", "Salt Spreader", "Sidewalk Crew"],
     icon: Building2,
     // The retail strip runs x 20–33 at y 34–43 with its parking lot below it at x 24–36.
@@ -935,7 +942,7 @@ type MapLabel = {
  * chip with dark ink, so a bright backdrop is its best case, not its worst.
  */
 const MAP_LABELS: MapLabel[] = [
-  { text: "Oakville", x: 3, y: 21.3, kind: "city" },
+  { text: "Oakville", x: 3.2, y: 17.3, kind: "city" },
   { text: "Caledon", x: 6, y: 5.3, kind: "city" },
   { text: "Mississauga", x: 12, y: 16.4, kind: "city" },
   { text: "Brampton", x: 20, y: 4.1, kind: "city" },
@@ -1116,7 +1123,11 @@ function LocationCard({
   index,
   total,
   progress,
+  active,
+  jump,
 }: {
+  active: boolean;
+  jump: (to: number) => void;
   loc: Location;
   index: number;
   total: number;
@@ -1152,8 +1163,11 @@ function LocationCard({
 
   return (
     <motion.article
+      className="tour-card glass-dark-snow"
+      inert={!active}
+      aria-hidden={!active}
+      aria-label={loc.name}
       style={{ y, x, scale, opacity, zIndex: index + 1 }}
-      className="glass-dark-snow absolute inset-x-4 top-1/2 mx-auto w-full max-w-[420px] -translate-y-1/2 overflow-hidden rounded-[1.75rem] shadow-2xl shadow-neutral-900/40 sm:right-10 sm:left-auto sm:mx-0"
     >
       <div className="relative h-40 w-full overflow-hidden md:h-44">
         <img
@@ -1186,8 +1200,8 @@ function LocationCard({
         <h3 className="font-display text-2xl tracking-tight" style={{ color: PAPER }}>
           {loc.name}
         </h3>
-        <p className="font-display mt-2 text-lg leading-snug text-white/80">{loc.desc}</p>
-        <div className="mt-5 flex flex-wrap gap-2">
+        <p className="tour-description">{loc.desc}</p>
+        <div className="tour-tools">
           {loc.chips.map((c) => (
             <span
               key={c}
@@ -1198,6 +1212,14 @@ function LocationCard({
           ))}
         </div>
       </div>
+      <div className="tour-paging">
+        <span className="font-mono2">0{index + 1} / 0{total}</span>
+        <span className="tour-ticks" aria-hidden="true">
+          {LOCATIONS.map((place, i) => <i key={place.name} className={i <= index ? "reached" : ""} />)}
+        </span>
+        <button onClick={() => jump(index)} aria-label={index ? "Previous stop" : "Map introduction"}><ArrowLeft size={17}/></button>
+        <button onClick={() => jump(index + 2)} aria-label={index + 1 === total ? "Watch our crew" : "Next stop"}><ArrowRight size={17}/></button>
+      </div>
     </motion.article>
   );
 }
@@ -1206,9 +1228,15 @@ function CoverageMap() {
   const ref = useRef<HTMLDivElement>(null);
   const imgWrapRef = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState(0);
+  const [stop, setStop] = useState(0);
+  const requestedStop = useRef<number | null>(null);
+  const reduced = useReducedMotion();
 
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const p = useSpring(scrollYProgress, { stiffness: 90, damping: 26, restDelta: 0.0005 });
+  const eased = useSpring(scrollYProgress, { stiffness: 90, damping: 26, restDelta: 0.0005 });
+  // Retain scroll control without the spring in reduced motion. A derived
+  // value also avoids passing the pins' unbounded fade ranges to ScrollTimeline.
+  const p = useTransform(() => reduced ? scrollYProgress.get() : eased.get());
 
   useEffect(() => {
     const measure = () => {
@@ -1225,6 +1253,28 @@ function CoverageMap() {
   const headingOpacity = useTransform(p, [0, 0.06], [1, 0]);
 
   const n = LOCATIONS.length;
+  useMotionValueEvent(p, "change", (progress) => {
+    setStop(Math.max(0, Math.min(n, Math.ceil(progress * n - 0.31))));
+  });
+  useEffect(() => {
+    if (requestedStop.current !== stop) return;
+    requestedStop.current = null;
+    const target = stop === 0 ? ".tour-shortcuts button" : ".tour-card:not([inert]) .tour-paging button:last-child";
+    ref.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+  }, [stop]);
+  function jump(to: number) {
+    const section = ref.current;
+    if (!section) return;
+    const behavior = reduced ? "instant" : "smooth";
+    if (to > n) {
+      document.querySelector<HTMLElement>(".film-jump button")?.focus({preventScroll:true});
+      document.getElementById("hero")?.scrollIntoView({ behavior });
+      return;
+    }
+    requestedStop.current = to;
+    const fraction = to === 0 ? 0 : (to - 0.24) / n;
+    window.scrollTo({top: section.offsetTop + (section.offsetHeight - innerHeight) * fraction, behavior});
+  }
 
   /*
    * 480vh, and both this and the 122vh below are derived rather than chosen.
@@ -1288,6 +1338,7 @@ function CoverageMap() {
               if (el) setPan(Math.max(0, el.offsetWidth - window.innerWidth));
             }}
           />
+          <PaintedRoute progress={p} />
           {MAP_LABELS.map((l) => (
             <div
               key={l.text}
@@ -1298,6 +1349,16 @@ function CoverageMap() {
                 type="button"
                 data-kind={l.kind}
                 aria-label={l.text}
+                onFocus={e => {
+                  // Keep focused city buttons in the visible strip, even after a Tab
+                  // from a neighbouring city outside the current crop.
+                  const section = ref.current;
+                  const box = e.currentTarget.getBoundingClientRect();
+                  if (!section || !pan || (box.left >= 0 && box.right <= innerWidth)) return;
+                  const centre = (l.x / 100) * (innerWidth + pan) - innerWidth / 2;
+                  const progress = .02 + .96 * Math.max(0, Math.min(1, centre / pan));
+                  window.scrollTo({ top: section.offsetTop + (section.offsetHeight - innerHeight) * progress, behavior: "instant" });
+                }}
                 onClick={(e) => {
                   if (l.kind === "yard") {
                     openYardHome();
@@ -1325,38 +1386,17 @@ function CoverageMap() {
           ))}
         </motion.div>
 
-        {/* heading chip — frosted glass so the map reads through it while the copy stays
-            legible. Uses the -snow variant: the map artwork is bright enough that
-            .glass-dark's 0.4 alpha drops the small mono lines to about 2:1. */}
         <motion.div
           style={{ opacity: headingOpacity }}
-          className="map-intro pointer-events-none glass-dark-snow absolute left-5 right-5 top-1/2 z-20 max-w-sm -translate-y-1/2 rounded-[1.6rem] p-6 shadow-2xl md:left-10"
+          inert={stop !== 0}
+          aria-hidden={stop !== 0}
+          className="map-intro glass-dark-snow"
         >
-          <p className="font-mono2 mb-2 text-[11px] uppercase tracking-[0.22em] text-white/70">
-            Coverage · Oakville to Ajax
-          </p>
-          <h1
-            className="font-display text-3xl leading-[1.05] tracking-tight drop-shadow-[0_2px_10px_oklch(0.15_0.03_255/0.6)] md:text-[2.15rem]"
-            style={{ color: PAPER }}
-          >
-            Homes, plazas & schools.{" "}
-            <span className="font-script text-4xl md:text-[2.7rem]" style={{ color: "#bfe0ff" }}>
-              If it snows,
-            </span>{" "}
-            we show up.
-          </h1>
-          <p className="font-hand mt-3 text-xl text-white/75">keep scrolling, we will drive ↴</p>
-          <p className="font-mono2 mt-2 text-[10px] uppercase tracking-[0.18em] text-white/70">
-            Tap a city to open its map
-          </p>
-          <p className="font-mono2 mt-3 border-t border-white/20 pt-3 text-[10px] uppercase tracking-[0.18em] text-white/70">
-            13 cities · Lake Ontario north to Caledon
-          </p>
+          <MapIntro start={() => jump(1)} />
         </motion.div>
 
-        {/* stacked cards */}
         {LOCATIONS.map((loc, i) => (
-          <LocationCard key={loc.name} loc={loc} index={i} total={n} progress={p} />
+          <LocationCard key={loc.name} loc={loc} index={i} total={n} progress={p} active={stop === i+1} jump={jump} />
         ))}
 
         <Snowfall count={20} className="z-20" />
@@ -1485,7 +1525,7 @@ function DispatchCard() {
         <div className="flex-1">
           <p className="font-display text-lg leading-tight text-neutral-900">Storm Dispatch</p>
           <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-600">
-            Trigger depth reached
+            Example dispatch
           </p>
         </div>
         <span className="font-mono2 rounded-full bg-[#e8f2ff] px-2.5 py-1 text-[10px] uppercase tracking-wide text-[#1b5bb5]">
@@ -1493,11 +1533,11 @@ function DispatchCard() {
         </span>
       </div>
       <p className="font-display text-2xl leading-snug text-neutral-800">
-        Nearest crew: <span style={{ color: ICE }}>4 min away.</span>
+        Crew assigned to <span style={{ color: ICE }}>your route.</span>
       </p>
       <div className="font-mono2 mt-4 space-y-2 text-[11px] uppercase tracking-[0.12em] text-neutral-700">
         <div className="flex items-center justify-between rounded-xl bg-neutral-50 px-3 py-2">
-          <span>Unit 07 · Pickup + straight blade</span>
+          <span>Unit 07 · Plow truck</span>
           <span className="text-[#1b5bb5]">En route</span>
         </div>
         <div className="flex items-center justify-between rounded-xl bg-neutral-50 px-3 py-2">
@@ -1505,14 +1545,7 @@ function DispatchCard() {
           <span>Staged</span>
         </div>
       </div>
-      <div className="mt-5 flex gap-2">
-        <span className="flex-1 rounded-full bg-neutral-900 py-3 text-center text-sm font-medium text-white">
-          Dispatch crew
-        </span>
-        <span className="rounded-full border border-neutral-200 px-4 py-3 text-sm text-neutral-500">
-          Later
-        </span>
-      </div>
+      <a className="feature-action" href={CONTACT.phoneHref}><Phone size={16}/>Call dispatch</a>
     </div>
   );
 }
@@ -1530,7 +1563,7 @@ function TrackerCard() {
         <div className="flex-1">
           <p className="font-display text-lg leading-tight text-neutral-900">Marcus K.</p>
           <p className="font-mono2 text-[10px] uppercase tracking-[0.18em] text-neutral-600">
-            Plow Lead · Unit 07
+            Sample visit · Unit 07
           </p>
         </div>
         <span className="font-mono2 flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] uppercase tracking-wide text-emerald-600">
@@ -1573,8 +1606,9 @@ function TrackerCard() {
       </div>
       <p className="font-mono2 mt-4 flex items-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-neutral-600">
         <ShieldCheck className="size-3.5" style={{ color: ICE }} />
-        Photo proof attached to every visit
+        Visit photo attached
       </p>
+      <a className="feature-action" href="/dashboard">Open customer portal <ArrowUpRight size={16}/></a>
     </div>
   );
 }
@@ -1589,7 +1623,7 @@ function ContractCard() {
         <Check className="size-6" strokeWidth={3} />
       </span>
       <p className="font-mono2 mb-1 text-[10px] uppercase tracking-[0.2em] text-neutral-600">
-        Season contract · 2026
+        Example season plan
       </p>
       <p className="font-display text-2xl leading-tight text-neutral-900">
         Winter Booked
@@ -1600,7 +1634,7 @@ function ContractCard() {
         {[
           ["Season", "Nov–Apr"],
           ["Trigger", "5 cm"],
-          ["Response", "< 2 hr"],
+          ["Response", "2–4 hr"],
         ].map(([k, v]) => (
           <div key={k}>
             <p className="font-mono2 text-[9px] uppercase tracking-[0.18em] text-neutral-600">{k}</p>
@@ -1618,9 +1652,9 @@ function ContractCard() {
           <span>2–4 cm</span>
         </div>
       </div>
-      <span className="mt-5 block w-full rounded-full bg-neutral-900 py-3 text-sm font-medium text-white">
-        Add route to calendar
-      </span>
+      <button type="button" className="feature-action" onClick={() => openQuote("season-plan", { service: SERVICE_CATALOG.seasonal.quote })}>
+        Get a seasonal quote <ArrowUpRight size={16}/>
+      </button>
     </div>
   );
 }
@@ -1647,10 +1681,10 @@ function Features() {
         src="/videos/visit-proof.mp4"
         poster="/images/visit-proof.jpg"
         label="Technician photographing a just-cleared commercial lot as proof of the visit"
-        eyebrow="GPS dispatch"
-        headline="Know exactly when"
-        scriptWord="we arrive"
-        copy="Live GPS breadcrumbs, cleared timestamps and photo proof for every property you manage, from one driveway to forty storefronts. The crew photographs the visit before they leave."
+        eyebrow="Customer portal"
+        headline="See what"
+        scriptWord="we cleared"
+        copy="Check visit times, crew updates and photos for each property in your customer account."
         note="more plowing, less wondering"
         flip
         scrim={PROOF_SCRIM}
@@ -1664,9 +1698,9 @@ function Features() {
         poster="/images/pet-driveway.jpg"
         label="Golden retriever walking a freshly cleared sidewalk after eco-friendly salt"
         eyebrow="Fully insured · eco-friendly salt"
-        headline="Safe for pets, plants"
-        scriptWord="& pavement"
-        copy="Liability-free peace of mind, and eco-friendly salt that stops ice before it starts. One seasonal contract covers every storm through April: priority routing, unlimited visits."
+        headline="Extra care for"
+        scriptWord="paws and paths"
+        copy="Tell us where your pets walk and which paths need extra care. We’ll help you choose a clearing and salting plan for the season."
         note="set it & forget it"
         scrim={PET_SCRIM}
       >
@@ -1727,14 +1761,14 @@ function InViewVideo({
   className?: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const reduced = useReducedMotion();
+  const paused = useContext(PauseContext);
   const visible = useInView(ref, { amount: 0.2 });
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const sync = () => {
-      if (visible && !reduced && !document.hidden) el.play().catch(() => {});
+      if (visible && !paused && !document.hidden) el.play().catch(() => {});
       else el.pause();
     };
     sync();
@@ -1743,7 +1777,7 @@ function InViewVideo({
       document.removeEventListener("visibilitychange", sync);
       el.pause();
     };
-  }, [visible, reduced]);
+  }, [visible, paused]);
 
   return (
     <video
@@ -1775,7 +1809,7 @@ function StormFeature() {
       eyebrow="24/7 availability"
       headline="Storms don't wait,"
       scriptWord="and neither do we"
-      copy="Overnight and emergency clearing when storms hit hard. The moment accumulation hits your trigger depth, the closest crew is routed to your property. No phone tag at 6 a.m."
+      copy="When snowfall reaches the depth in your contract, our Brampton office sends a crew. For an urgent clearing request, call dispatch."
       note="more clearing, less waiting"
       scrim={STORM_SCRIM}
     >
@@ -2373,7 +2407,7 @@ function QuoteFooter() {
           winter?
         </h2>
         <p className="font-ui mt-6 max-w-md text-sm leading-relaxed text-[oklch(0.84_0.03_236/0.62)] md:text-base text-pretty">
-          Free quote in minutes. Dispatch is at 30 Intermodal Drive, Unit 8, Brampton. Call if a storm is already on the radar.
+          Get storm alerts by email or call our Brampton dispatch team for help with an upcoming snowfall.
         </p>
 
         <div className="mt-10 w-full max-w-md">
@@ -2464,15 +2498,19 @@ function QuoteFooter() {
 /* ---------------------------------- page ----------------------------------- */
 
 export default function HomePage() {
+  const reduced = useReducedMotion();
+  const [paused, setPaused] = useState(reduced);
+  useEffect(() => setPaused(reduced), [reduced]);
   useEffect(() => {
     const id = location.hash.slice(1);
     if (id) document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
     if (new URLSearchParams(location.search).has("quote")) openQuote("portal");
   }, []);
   return (
-    <main className="font-ui antialiased" style={{ background: PAPER, color: INK }}>
+    <PauseContext.Provider value={paused}>
+    <main data-paused={paused} className="snow-page font-ui antialiased" style={{ background: PAPER, color: INK }}>
       <span id="top" aria-hidden className="block h-0" />
-      <FloatingNav />
+      <FloatingNav onToggle={() => setPaused(value => !value)} />
       <CoverageMap />
       <Hero />
       <ConditionsBanner />
@@ -2488,5 +2526,6 @@ export default function HomePage() {
       <QuoteDialog />
       <MapPortal />
     </main>
+    </PauseContext.Provider>
   );
 }

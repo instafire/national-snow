@@ -1,25 +1,11 @@
 main:has(> #coverage) {
   overflow-x: clip;
 }
-#coverage button {
+#coverage button[data-kind] {
   white-space: nowrap;
 }
 @media (max-height: 680px) {
-  #coverage .map-intro {
-    padding: 16px;
-    max-width: 300px;
-  }
-  #coverage .map-intro h1,
-  #coverage .map-intro h1 span {
-    font-size: 24px;
-  }
-  #coverage .map-intro p {
-    margin-top: 6px;
-  }
-  #coverage .map-intro p:last-child {
-    display: none;
-  }
-  #coverage button span {
+  #coverage button[data-kind] span {
     letter-spacing: 0.07em;
   }
   #coverage .map-lower {
@@ -27,19 +13,19 @@ main:has(> #coverage) {
   }
 }
 @media (max-height: 500px) {
-  #coverage button > span {
+  #coverage button[data-kind] > span {
     padding: 5px 7px;
     font-size: 10px;
   }
-  #coverage button > span > span {
+  #coverage button[data-kind] > span > span {
     font-size: 9px;
     letter-spacing: 0.02em;
   }
-  #coverage button > span > svg {
+  #coverage button[data-kind] > span > svg {
     display: none;
   }
   #coverage .map-lower {
-    top: calc(101.5vh - 92px) !important;
+    top: calc(101.5vh - 100px) !important;
   }
   #hero .film-copy {
     padding-bottom: 62px;
@@ -52,12 +38,6 @@ main:has(> #coverage) {
     font-size: 32px;
   }
 }
-@media (max-width: 639px) {
-  #hero .scroll-prompt {
-    display: none;
-  }
-}
-/* Keep the original map and film layout. These rules cover small screens and dialogs. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -68,58 +48,19 @@ main:has(> #coverage) {
     animation: none !important;
   }
 }
-@media (max-width: 639px), (max-height: 690px) {
+@media (max-width: 639px), (max-height: 795px) {
   .snow-menu {
     justify-content: flex-start;
     overflow-y: auto;
     padding-block: 90px 30px;
   }
   .snow-menu > a {
-    font-size: clamp(27px, min(9vw, 6svh), 44px);
+    font-size: clamp(27px, min(9vw, 5.5svh), 44px);
     padding-block: 6px;
   }
   .snow-menu > p {
     text-align: center;
     margin-top: 18px;
-  }
-}
-#coverage article {
-  width: min(420px, calc(100% - 32px));
-  pointer-events: none;
-}
-@media (max-height: 700px) {
-  #coverage article > div:first-child {
-    height: 90px;
-  }
-  #coverage article > div:nth-child(2) {
-    padding: 10px 18px 15px;
-  }
-}
-@media (max-height: 500px) {
-  #coverage article > div:first-child,
-  #coverage article > div:nth-child(2) > div {
-    display: none;
-  }
-  #coverage article {
-    max-width: 310px;
-  }
-  #coverage article h3 {
-    font-size: 20px;
-  }
-  #coverage article p {
-    font-size: 12px;
-    line-height: 1.35;
-  }
-  #coverage .map-intro {
-    padding: 13px 18px;
-    max-width: 290px;
-  }
-  #coverage .map-intro p:not(:first-child) {
-    display: none;
-  }
-  #coverage .map-intro h1,
-  #coverage .map-intro h1 span {
-    font-size: 22px;
   }
 }
 html:has([aria-modal="true"]) {
