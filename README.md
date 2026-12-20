@@ -24,7 +24,9 @@ Use separate browser profiles or a private window to try both roles at once. A s
 
 ## Homepage map and videos
 
-The homepage opens on the original illustrated GTA coverage map. Select a city label on the map to see local services. Scrolling moves the map from Oakville to Ajax. The arrows on each property card let you visit the six stops in either direction. The gold line illustrates a route through the drawing. It does not show vehicle locations. The Brampton Yard Home button opens the account panel.
+The homepage opens on the original illustrated GTA coverage map. Scrolling moves the map from Oakville to Ajax. The arrows on each property card let you visit the six stops in either direction. The gold line illustrates a route through the drawing. It does not show vehicle locations. The Brampton Yard Home button opens the account panel.
+
+Select a city name to open its full-screen map. Swipe, drag, scroll or use the arrows to explore. Select a service marker for details and a quote. Close the map or press Escape to return to the same spot on the GTA map.
 
 Select **Watch our crew** to jump to the snowblower and plow videos. Use the two labelled buttons to switch between them. The fleet, dispatch, visit and driveway clips follow as you scroll. Muted clips play only while visible. The floating bar keeps the quote form and playback control within reach. Pause stops both the footage and snowfall. Visitors who prefer reduced motion start with still posters.
 

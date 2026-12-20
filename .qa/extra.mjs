@@ -12,6 +12,16 @@ const width = async (p) =>
 const role = (p, name) => p.getByRole("button", { name, exact: true }).first();
 const type = (p, label, value) => p.getByLabel(label, { exact: true }).fill(value);
 const dialog = (p) => p.getByRole("dialog").last();
+const assertCityCoverage = async (scene) => {
+  const covered = await scene.getByRole("img").evaluate((img) => {
+    const { left, top, right, bottom, width, height } = img.getBoundingClientRect();
+    return (
+      left <= 0.5 && top <= 0.5 && right >= innerWidth - 0.5 && bottom >= innerHeight - 0.5 &&
+      Math.abs(width / height - img.naturalWidth / img.naturalHeight) < 0.002
+    );
+  });
+  assert.ok(covered, "City artwork should fill the viewport without stretching");
+};
 const goto = async (p, path) => {
   await p.goto(path, { waitUntil: "domcontentloaded" });
   await p.locator("main").first().waitFor();
@@ -110,8 +120,15 @@ export async function extended(browser, baseURL, admin) {
       const scene = p.getByRole("dialog", { name: name + " service map", exact: true });
       await scene.waitFor();
       await scene.locator("img").evaluateAll((imgs) => Promise.all(imgs.map((i) => i.decode())));
+      await assertCityCoverage(scene);
       if (name === "Toronto") {
         await scan(p, "service map");
+        const viewport = scene.locator(".city-viewport");
+        const start = await viewport.evaluate((el) => el.scrollLeft);
+        await scene.getByRole("button", { name: "Pan right" }).click();
+        assert.ok(await viewport.evaluate((el) => el.scrollLeft) > start);
+        await p.keyboard.press("ArrowLeft");
+        assert.ok(await viewport.evaluate((el) => el.scrollLeft) < start + 1);
         for (const [width, height] of [
           [320, 568],
           [667, 375],
@@ -120,7 +137,9 @@ export async function extended(browser, baseURL, admin) {
         ]) {
           await p.setViewportSize({ width, height });
           await p.waitForTimeout(400);
+          await assertCityCoverage(scene);
           for (const pin of await scene.locator("button.group").all()) {
+            await pin.evaluate((el) => el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }));
             await pin.click({ trial: true, timeout: 2500 });
           }
         }
@@ -136,7 +155,7 @@ export async function extended(browser, baseURL, admin) {
       await click(p, "Close city map");
       await scene.waitFor({ state: "hidden" });
     }
-    console.log("13 city maps, images and service popup OK");
+    console.log("13 full-screen city maps, panning, service markers and quote popup OK");
     await type(p, "Email address for storm alerts", email);
     await click(p, "Get storm alerts");
     await click(p, "Add another email");

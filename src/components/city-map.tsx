@@ -1,7 +1,7 @@
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Waves, TrainFront, Home, X, ArrowUpRight, Plus } from "lucide-react";
+import { Waves, TrainFront, Home, X, ArrowUpRight, Plus, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   SERVICE_CATALOG,
   cityCardSrc,
@@ -64,13 +64,15 @@ function CityMapChip({ label }: { label: CityMapLabel }) {
 /** A service pinned to a building: pulsing dot plus the service name. */
 function Hotspot({
   spot,
-  index,
+  x,
+  y,
   compact,
   reduced,
   onOpen,
 }: {
   spot: CityHotspot;
-  index: number;
+  x: number;
+  y: number;
   compact: boolean;
   reduced: boolean;
   onOpen: () => void;
@@ -80,25 +82,17 @@ function Hotspot({
   const flip = spot.side ? spot.side === "left" : spot.x > 66;
 
   return (
-    <motion.div
-      className="absolute z-20"
-      style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
-      animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-      transition={{
-        delay: reduced ? 0.15 : 0.75 + index * 0.12,
-        type: reduced ? "tween" : "spring",
-        stiffness: 320,
-        damping: 20,
-        duration: reduced ? 0.2 : undefined,
-      }}
-    >
+    <div className="absolute z-20" style={{ left: x, top: y }}>
       <button
         type="button"
+        aria-label={compact ? `${spot.building} · ${info.name}` : undefined}
         onClick={onOpen}
-        className={`group absolute flex -translate-y-1/2 items-center gap-2 ${
-          flip ? "right-0 flex-row-reverse" : "left-0"
-        }`}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(":focus-visible")) {
+            e.currentTarget.scrollIntoView({ behavior: "instant", block: "nearest", inline: "center" });
+          }
+        }}
+        className="group city-marker absolute flex size-10 -translate-x-1/2 -translate-y-1/2 items-center rounded-full"
       >
         <span className="relative flex size-10 shrink-0 items-center justify-center">
           {!reduced && (
@@ -114,35 +108,22 @@ function Hotspot({
             <Icon className="size-3.5" strokeWidth={2.4} />
           </span>
         </span>
-        <span className={compact ? "sr-only" : "hidden"}>
-          {spot.building} {info.name}
-        </span>
-        <span
-          className={
-            compact
-              ? "hidden"
-              : "glass-dark-strong flex flex-col items-start whitespace-nowrap rounded-lg px-2.5 py-1 text-left shadow-lg"
-          }
-        >
-          {/*
-            text-white/80, not /60: glass-dark-strong is only 62% opaque, so on the bright snowy
-            plates underneath it the building name was washing out to roughly 3:1 — and it's
-            9px small-caps with wide tracking, the least forgiving type on the page.
-          */}
-          <span className="font-mono2 text-[9px] uppercase tracking-[0.16em] text-white/80">{spot.building}</span>
-          <span className="text-[11px] font-medium leading-tight text-white">{info.name}</span>
-        </span>
-        <span
-          className={
-            compact
-              ? "absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-white text-slate-900 shadow-md"
-              : "hidden"
-          }
-        >
-          <Plus className="size-3" />
-        </span>
+        {compact ? (
+          <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-white text-slate-900 shadow-md">
+            <Plus className="size-3" />
+          </span>
+        ) : (
+          <span
+            className={`city-caption glass-dark-snow absolute flex flex-col whitespace-nowrap rounded-xl px-3 py-2 text-left shadow-lg ${flip ? "right-12" : "left-12"}`}
+          >
+            <span className="font-mono2 text-[9px] uppercase tracking-[0.12em] text-white/85">
+              {spot.building}
+            </span>
+            <span className="text-xs font-medium text-white">{info.name}</span>
+          </span>
+        )}
       </button>
-    </motion.div>
+    </div>
   );
 }
 
@@ -232,79 +213,138 @@ function ServicePopup({ spot, city, onClose }: { spot: CityHotspot; city: string
   );
 }
 
-/**
- * Full-screen city scene. The whole painted plate is fitted inside the
- * viewport (nothing cropped), then chrome sits on top.
- */
+// Crop only the paper frame. Keep the paintings and their percentage coordinates
+// in the same space, whichever dimension needs to extend past the viewport.
+const topTrim: Record<string, number> = { brampton: 0.085, caledon: 0.145, toronto: 0.095, woodbridge: 0.095 };
+const sideTrim = 0.02;
+const bottomTrim = 0.05;
+
+function cityLayout(map: CityMap, width: number, height: number) {
+  const top = topTrim[map.slug] ?? 0.07;
+  const imageWidth = Math.max(width / (1 - 2 * sideTrim), (height * PLATE_AR) / (1 - top - bottomTrim));
+  const imageHeight = imageWidth / PLATE_AR;
+  const left = imageWidth * sideTrim;
+  const above = imageHeight * top;
+  return {
+    width: Math.round(imageWidth - 2 * left),
+    height: Math.round(imageHeight * (1 - bottomTrim) - above),
+    image: { left: -left, top: -above, width: imageWidth, height: imageHeight },
+    x: (percent: number) => (percent / 100) * imageWidth - left,
+    y: (percent: number) => (percent / 100) * imageHeight - above,
+  };
+}
+
 export default function CityScene({
   map,
   city,
-  origin,
   onClose,
   children,
 }: {
   map: CityMap;
   city: string;
-  origin: { x: number; y: number } | null;
   onClose: () => void;
   children?: React.ReactNode;
 }) {
   const reduced = useReducedMotion();
   const scene = useDialogFocus();
   const boxRef = useRef<HTMLDivElement>(null);
-  const [rect, setRect] = useState({ w: 0, h: 0, left: 0, top: 0, ox: "50%", oy: "50%" });
+  const heading = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight, header: 0, footer: 0 });
   const [openSpot, setOpenSpot] = useState<CityHotspot | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const ready = preview || loaded;
+  const layout = cityLayout(map, size.w, size.h);
+  const vertical = layout.height > size.h;
+  const travel = vertical ? layout.height - size.h : layout.width - size.w;
+  const compact = size.w < 740 || size.h <= 500 || layout.width < 1340;
+
+  function updateEdges(el: HTMLDivElement) {
+    const offset = vertical ? el.scrollTop : el.scrollLeft;
+    const start = offset <= 1;
+    const end = offset >= travel - 1;
+    setEdges((old) => (old.start === start && old.end === end ? old : { start, end }));
+  }
 
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const measure = () => {
-      const padX = 16;
-      const short = el.clientHeight <= 500;
-      const padT = short ? 60 : el.clientWidth < 640 ? 114 : 135;
-      const padB = short ? 80 : el.clientWidth < 640 ? Math.min(238, el.clientHeight * 0.38 + 20) : 140;
-      const vw = el.clientWidth;
-      const availW = Math.max(160, vw - padX * 2);
-      const availH = Math.max(120, el.clientHeight - padT - padB);
-      let w = availW;
-      let h = w / PLATE_AR;
-      if (h > availH) {
-        h = availH;
-        w = h * PLATE_AR;
-      }
-      // Phones: a width-fitted plate is a thin strip. Grow it to a readable
-      // height and pan sideways so pins stay usable.
-      const minH = Math.min(availH, Math.max(255, el.clientHeight * 0.4));
-      if (h < minH) {
-        h = minH;
-        w = h * PLATE_AR;
-      }
-      const left = w <= vw ? (vw - w) / 2 : 0;
-      const top = padT + (availH - h) / 2;
-      const box = el.getBoundingClientRect();
-      el.scrollLeft = w > vw ? (w - vw) / 2 : 0;
-      setRect({
-        w,
-        h,
-        left,
-        top,
-        ox: origin ? `${origin.x - box.left - left + el.scrollLeft}px` : "50%",
-        oy: origin ? `${origin.y - box.top - top}px` : "50%",
+    const measure = () =>
+      setSize({
+        w: el.clientWidth,
+        h: el.clientHeight,
+        header: heading.current?.offsetHeight ?? 0,
+        footer: footer.current?.offsetHeight ?? 0,
       });
-    };
     measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [origin]);
+    const observer = new ResizeObserver(measure);
+    for (const item of [el, heading.current, footer.current]) if (item) observer.observe(item);
+    return () => observer.disconnect();
+  }, []);
 
+  // Establish the initial crop before the first frame. On a narrow phone the
+  // middle of a painting can be empty, so bring the closest service into view.
   useLayoutEffect(() => {
-    if (boxRef.current) boxRef.current.scrollLeft = Math.max(0, (rect.w - boxRef.current.clientWidth) / 2);
-  }, [rect.w]);
+    const el = boxRef.current;
+    if (!el) return;
+    const frame = cityLayout(map, size.w, size.h);
+    const nearest = map.hotspots.reduce((a, b) => (Math.abs(a.x - 50) < Math.abs(b.x - 50) ? a : b));
+    const x = frame.x(nearest.x);
+    const start = Math.max(x - size.w * 0.35, Math.min(x + size.w * 0.35, frame.width / 2));
+    el.scrollLeft = start - size.w / 2;
+    el.scrollTop = (frame.height - size.h) / 2;
+    updateEdges(el);
+  }, [map, size.w, size.h]);
+
+  // Fade annotations at the viewport edge instead of slicing words in half.
+  // The actual pin stays keyboard accessible even when outside the crop.
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const item of entries) {
+          item.target.toggleAttribute("data-visible", item.intersectionRatio >= 0.99);
+        }
+      },
+      { root: el, threshold: 0.99, rootMargin: "0px -4px" },
+    );
+    el.querySelectorAll(".city-marker, .city-caption").forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [map, compact]);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    function wheel(e: WheelEvent) {
+      if (
+        !el ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        el.scrollWidth <= el.clientWidth ||
+        Math.abs(e.deltaX) >= Math.abs(e.deltaY)
+      )
+        return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
+    }
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  function pan(direction: number) {
+    const el = boxRef.current;
+    if (!el) return;
+    const step = direction * 0.68;
+    el.scrollBy({
+      left: vertical ? 0 : el.clientWidth * step,
+      top: vertical ? el.clientHeight * step : 0,
+      behavior: reduced ? "instant" : "smooth",
+    });
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -316,136 +356,168 @@ export default function CityScene({
     return () => document.removeEventListener("keydown", onKey);
   }, [openSpot, onClose]);
 
+  const fade = { duration: reduced ? 0 : 0.26 };
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: reduced ? 0.15 : 0.28 }}
-      className="city-scene fixed inset-0 z-[80] bg-[#1c2838]"
+      transition={{ duration: reduced ? 0 : 0.18 }}
+      className="city-scene fixed inset-0 z-[80] overflow-hidden"
       ref={scene}
       role="dialog"
       aria-modal="true"
       aria-label={`${city} service map`}
+      onKeyDown={(event) => {
+        if (openSpot || event.altKey || event.ctrlKey || event.metaKey) return;
+        const backward = event.key === "ArrowLeft" || (vertical && event.key === "ArrowUp");
+        const forward = event.key === "ArrowRight" || (vertical && event.key === "ArrowDown");
+        if (!backward && !forward) return;
+        event.preventDefault();
+        pan(backward ? -1 : 1);
+      }}
     >
-      <img
-        src={cityCardSrc(map)}
-        alt=""
-        aria-hidden
-        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl"
-      />
-
-      <div
-        ref={boxRef}
-        className="absolute inset-0 overflow-x-auto overflow-y-hidden"
+      <motion.div
+        className="absolute inset-0"
+        initial={false}
+        animate={{ opacity: ready ? 1 : 0, scale: reduced || ready ? 1 : 1.035 }}
+        transition={{ opacity: fade, scale: { duration: reduced ? 0 : 0.48, ease: [0.22, 1, 0.36, 1] } }}
       >
-        <div className="relative h-full" style={{ width: Math.max(rect.w + rect.left * 2, 1) }}>
-          <motion.div
-            className="absolute overflow-hidden"
-            style={{
-              left: rect.left,
-              top: rect.top,
-              width: rect.w,
-              height: rect.h,
-              transformOrigin: `${rect.ox} ${rect.oy}`,
-            }}
-            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
-            animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-            transition={{ duration: reduced ? 0.2 : 0.75, ease: [0.22, 1, 0.36, 1] }}
+        <div
+          ref={boxRef}
+          className="city-viewport absolute inset-0 overflow-auto overscroll-contain select-none"
+          onScroll={(e) => updateEdges(e.currentTarget)}
+          onPointerDown={(e) => {
+            if (e.pointerType !== "mouse" || e.button !== 0) return;
+            const el = e.currentTarget;
+            drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+          }}
+          onPointerMove={(e) => {
+            const start = drag.current;
+            if (!start || e.pointerType !== "mouse" || !(e.buttons & 1)) return;
+            const el = e.currentTarget;
+            // A click on a service label opens it. A drag over the same label pans the map.
+            if (!el.hasPointerCapture(e.pointerId)) {
+              if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) return;
+              el.setPointerCapture(e.pointerId);
+            }
+            el.scrollTo(start.left + start.x - e.clientX, start.top + start.y - e.clientY);
+          }}
+          onPointerUp={() => {
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null;
+          }}
+        >
+          <div
+            className="city-canvas relative overflow-hidden"
+            style={{ width: layout.width, height: layout.height }}
           >
             <img
               src={cityCardSrc(map)}
               alt=""
-              aria-hidden
-              className="absolute inset-0 h-full w-full object-fill"
+              className="pointer-events-none absolute max-w-none"
+              style={layout.image}
+              onLoad={() => setPreview(true)}
             />
             <motion.img
               src={cityPlateSrc(map)}
               alt={map.alt}
-              className="absolute inset-0 h-full w-full object-fill select-none"
-              initial={reduced ? { opacity: 0 } : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: reduced ? 0.2 : 0.6 }}
+              className="pointer-events-none absolute max-w-none"
+              style={layout.image}
+              fetchPriority="high"
               decoding="async"
-              draggable={false}
+              onLoad={() => setLoaded(true)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: loaded ? 1 : 0 }}
+              transition={fade}
             />
-
-            {rect.w >= 620 &&
-              map.labels.map((l, i) => (
+            <motion.div
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: ready ? 1 : 0 }}
+              transition={{ ...fade, delay: reduced ? 0 : 0.12 }}
+            >
+              {map.labels.map((l) => (
                 <div
                   key={l.text}
-                  className="absolute z-10 whitespace-nowrap"
+                  className="city-caption pointer-events-none absolute z-10 whitespace-nowrap"
                   style={{
-                    left: `${l.x}%`,
-                    top: `${l.y}%`,
+                    left: layout.x(l.x),
+                    top: Math.max(size.header + 10, Math.min(layout.height - size.footer - 10, layout.y(l.y))),
                     transform: `translate(${l.x > 78 ? "-100%" : l.x < 14 ? "0%" : "-50%"}, -50%)`,
                   }}
                 >
-                  <motion.div
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
-                    animate={reduced ? { opacity: 0.9 } : { opacity: 0.9, y: 0 }}
-                    transition={{ delay: reduced ? 0.1 : 0.4 + i * 0.06, duration: 0.35 }}
-                  >
-                    <CityMapChip label={l} />
-                  </motion.div>
+                  <CityMapChip label={l} />
                 </div>
               ))}
+              {map.hotspots.map((spot) => (
+                <Hotspot
+                  key={spot.building}
+                  spot={spot}
+                  x={layout.x(spot.x)}
+                  y={Math.max(size.header + 21, Math.min(layout.height - size.footer - 21, layout.y(spot.y)))}
+                  compact={compact}
+                  reduced={reduced}
+                  onOpen={() => setOpenSpot(spot)}
+                />
+              ))}
+            </motion.div>
+          </div>
+        </div>
+      </motion.div>
 
-            {map.hotspots.map((spot, i) => (
-              <Hotspot
-                key={`${spot.service}-${spot.building}`}
-                spot={spot}
-                index={i}
-                compact={rect.w < 1000}
-                reduced={reduced}
-                onOpen={() => setOpenSpot(spot)}
-              />
-            ))}
-          </motion.div>
+      <div
+        ref={heading}
+        className="map-heading pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2"
+      >
+        <div className="city-title glass-dark-snow rounded-3xl text-white shadow-lg">
+          <p className="font-mono2 text-[10px] uppercase tracking-[0.16em] text-white/90">{map.region}</p>
+          <h2 className="font-display text-3xl leading-tight tracking-tight">{city}</h2>
+        </div>
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          {travel > 1 && (
+            <div className="city-arrows flex rounded-full bg-white shadow-lg">
+              <button
+                aria-label={vertical ? "Pan up" : "Pan left"}
+                aria-disabled={edges.start}
+                onClick={() => pan(-1)}
+                type="button"
+              >
+                <ChevronLeft size={20} className={vertical ? "rotate-90" : ""} />
+              </button>
+              <button
+                aria-label={vertical ? "Pan down" : "Pan right"}
+                aria-disabled={edges.end}
+                onClick={() => pan(1)}
+                type="button"
+              >
+                <ChevronRight size={20} className={vertical ? "rotate-90" : ""} />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="city-close glass-dark-snow grid size-11 place-items-center rounded-full text-white shadow-lg"
+            aria-label="Close city map"
+          >
+            <X size={21} />
+          </button>
         </div>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: reduced ? 0.05 : 0.3, duration: 0.4 }}
-        className="map-heading pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-3 p-4 sm:p-6"
-      >
-        <div className="glass-dark pointer-events-auto max-w-sm rounded-[1.6rem] px-5 py-4 shadow-2xl">
-          <p className="font-mono2 text-[10px] uppercase tracking-[0.22em] text-white/70">{map.region}</p>
-          <h2
-            className="font-display text-3xl leading-[1.05] tracking-tight md:text-[2.15rem]"
-            style={{ color: "#f4efe4" }}
-          >
-            {city}
-          </h2>
-          <p className="font-hand mt-1 text-xl text-white/75">
-            {rect.left === 0 ? "Swipe to explore →" : "what we clear here ↴"}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="glass-dark pointer-events-auto flex size-11 items-center justify-center rounded-full text-white/80 shadow-xl transition hover:text-white"
-          aria-label="Close city map"
-        >
-          <X className="size-5" />
-        </button>
-      </motion.div>
-
       {children && (
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: reduced ? 0.05 : 0.45, duration: 0.4 }}
-          className="map-bottom pointer-events-none absolute inset-x-0 bottom-0 z-30 p-4"
-        >
-          <div className="glass-dark-snow pointer-events-auto mx-auto w-full max-w-4xl max-h-[38dvh] overflow-y-auto rounded-[1.4rem] px-4 py-3 shadow-2xl">
+        <div ref={footer} className="map-bottom pointer-events-none absolute inset-x-0 bottom-0 z-30">
+          <div className="glass-dark-snow pointer-events-auto mx-auto max-h-[38dvh] w-full max-w-4xl overflow-y-auto rounded-[1.4rem] px-4 py-3 shadow-2xl">
             {children}
           </div>
-        </motion.div>
+        </div>
       )}
-
       <AnimatePresence>
         {openSpot && <ServicePopup spot={openSpot} city={city} onClose={() => setOpenSpot(null)} />}
       </AnimatePresence>

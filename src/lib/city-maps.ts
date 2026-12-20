@@ -234,7 +234,7 @@ export const CITY_MAPS: Record<string, CityMap> = {
     alt: "Painted winter map of Woodbridge: Market Lane clock tower, snowy golf course and the Hwy 7 truck yards",
     labels: [
       { text: "Hwy 7", x: 66, y: 52, kind: "road" },
-      { text: "GO Barrie line", x: 86, y: 66, kind: "rail", icon: TrainFront },
+      { text: "GO Barrie line", x: 79, y: 77, kind: "rail", icon: TrainFront },
     ],
     hotspots: [
       { service: "sidewalk", building: "Market Lane", x: 50, y: 46, note: "Village storefront walks and the municipal lot behind them, cleared by hand." },
@@ -248,7 +248,7 @@ export const CITY_MAPS: Record<string, CityMap> = {
     region: "York · Kleinburg to VMC",
     alt: "Painted winter map of Vaughan: Canada's Wonderland coasters under snow, VMC towers, new subdivisions and Hwy 400",
     labels: [
-      { text: "Canada's Wonderland", x: 43, y: 8, kind: "landmark", icon: FerrisWheel },
+      { text: "Canada's Wonderland", x: 35, y: 36, kind: "landmark", icon: FerrisWheel },
       { text: "Hwy 400", x: 23, y: 46, kind: "road" },
     ],
     hotspots: [

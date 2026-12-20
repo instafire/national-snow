@@ -29,12 +29,8 @@ export function openYardHome() {
   window.dispatchEvent(new CustomEvent(YARD_EVENT));
 }
 
-/**
- * Open a place from the coverage map. `origin` is the viewport point the user
- * clicked (the city chip) so the city scene can zoom out of that exact spot.
- */
-export function openMapPlace(name: string, origin?: { x: number; y: number }) {
-  window.dispatchEvent(new CustomEvent(PLACE_EVENT, { detail: { name, origin } }));
+export function openMapPlace(name: string) {
+  window.dispatchEvent(new CustomEvent(PLACE_EVENT, { detail: { name } }));
 }
 
 type Dash = {
@@ -78,16 +74,12 @@ export default function MapPortal() {
   const { user, loading, refresh, logout } = useSession();
   const [yardOpen, setYardOpen] = useState(false);
   const [placeName, setPlaceName] = useState<string | null>(null);
-  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const onYard = () => setYardOpen(true);
     const onPlace = (e: Event) => {
-      const detail = (e as CustomEvent<{ name: string; origin?: { x: number; y: number } }>).detail;
-      if (detail?.name) {
-        setOrigin(detail.origin ?? null);
-        setPlaceName(detail.name);
-      }
+      const detail = (e as CustomEvent<{ name: string }>).detail;
+      if (detail?.name) setPlaceName(detail.name);
     };
     window.addEventListener(YARD_EVENT, onYard);
     window.addEventListener(PLACE_EVENT, onPlace);
@@ -121,8 +113,8 @@ export default function MapPortal() {
       <AnimatePresence>
         {placeName && (
           <PlaceSheet
+            key={placeName}
             name={placeName}
-            origin={origin}
             user={user}
             onClose={() => setPlaceName(null)}
             onNeedHome={() => {
@@ -469,13 +461,11 @@ function YardUpdates({
 
 function PlaceSheet({
   name,
-  origin,
   user,
   onClose,
   onNeedHome,
 }: {
   name: string;
-  origin: { x: number; y: number } | null;
   user: SessionUser | null;
   onClose: () => void;
   onNeedHome: () => void;
@@ -601,7 +591,7 @@ function PlaceSheet({
 
   if (cityMap) {
     return (
-      <CityScene map={cityMap} city={cityMapTitle ?? name} origin={origin} onClose={onClose}>
+      <CityScene map={cityMap} city={cityMapTitle ?? name} onClose={onClose}>
         {cityBar}
       </CityScene>
     );

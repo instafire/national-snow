@@ -1356,14 +1356,12 @@ function CoverageMap() {
                   const progress = .02 + .96 * Math.max(0, Math.min(1, centre / pan));
                   window.scrollTo({ top: section.offsetTop + (section.offsetHeight - innerHeight) * progress, behavior: "instant" });
                 }}
-                onClick={(e) => {
+                onClick={() => {
                   if (l.kind === "yard") {
                     openYardHome();
                     return;
                   }
-                  // zoom the city scene out of the chip the user actually clicked
-                  const r = e.currentTarget.getBoundingClientRect();
-                  openMapPlace(l.text, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                  openMapPlace(l.text);
                 }}
                 className="cursor-pointer rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
