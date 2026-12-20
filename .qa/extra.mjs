@@ -1,3 +1,4 @@
+import { showPlace } from "./home.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
@@ -60,11 +61,12 @@ export async function extended(browser, baseURL, admin) {
     await admin.setViewportSize({ width: 1280, height: 900 });
     await goto(p, "/");
     await scan(p, "home");
-    await click(p, "First light");
-    await scan(p, "sunrise");
-    await click(p, "Night shift");
+    await click(p, "Open menu");
+    await scan(p, "menu");
+    await p.keyboard.press("Escape");
+    await dialog(p).waitFor({ state: "hidden" });
     // Simulate a dropped connection, then retry with the same contact details.
-    await click(p, "Get a free quote");
+    await click(p, "Get a Free Quote");
     await click(p, "Continue");
     await type(p, "Full name", "Retry customer");
     await type(p, "Email", "retry@example.com");
@@ -80,47 +82,31 @@ export async function extended(browser, baseURL, admin) {
       const hash = await link.getAttribute("href");
       assert.equal(await p.locator(hash).count(), 1, hash);
     }
-    const sections = p.locator("#services button[aria-expanded]");
+    const sections = p.locator("#services button");
     assert.equal(await sections.count(), 6);
+    const services = new Set();
     for (const s of await sections.all()) {
-      if ((await s.getAttribute("aria-expanded")) === "true") {
-        await s.click();
-        assert.equal(await s.getAttribute("aria-expanded"), "false");
-      }
       await s.click();
-      await p.locator(".service-image img").evaluate((img) => img.decode());
-      await click(p, "Request a quote");
       await click(p, "Continue");
       const chosen = await p.getByLabel("Service requested").inputValue();
       assert.ok(chosen);
+      services.add(chosen);
       await p.keyboard.press("Escape");
       await dialog(p).waitFor({ state: "hidden" });
     }
-    const initial = await p.locator("blockquote").innerText();
-    await click(p, "Next review");
-    assert.notEqual(await p.locator("blockquote").innerText(), initial);
-    await click(p, "Previous review");
-    assert.equal(await p.locator("blockquote").innerText(), initial);
-    for (const item of await p.locator("#faq details").all()) {
-      await item.locator("summary").click();
-      assert.ok(await item.evaluate((el) => el.open));
-    }
-    await click(p, "See us in action");
-    const clips = new Set();
-    for (let i = 0; i < 6; i++) {
-      await p.waitForFunction(() => document.querySelector("video")?.currentTime > 0);
-      clips.add(await p.locator("video").getAttribute("src"));
-      await click(p, "Next clip");
-    }
-    assert.equal(clips.size, 6);
-    await click(p, "Close video");
-    await p.locator("video").waitFor({ state: "detached" });
-    console.log("Internal navigation, all six services, reviews, FAQ and six playable clips OK");
-    const cities = p.locator(".city-pin:not(.yard-pin)");
+    assert.equal(services.size, 6);
+    assert.equal(await p.locator("#crew blockquote").count(), 3);
+    assert.equal(await p.locator("#faq h3").count(), 4);
+    await goto(p, "/?quote=1");
+    await p.getByLabel("Get a free snow removal quote").waitFor();
+    await p.keyboard.press("Escape");
+    await dialog(p).waitFor({ state: "hidden" });
+    console.log("Navigation, all six service prefills, customer quote link, reviews and FAQ OK");
+    const cities = p.locator('#coverage button[data-kind="city"]');
     assert.equal(await cities.count(), 13);
     for (const city of await cities.all()) {
-      const name = (await city.innerText()).trim();
-      await city.click();
+      const name = await city.getAttribute("aria-label");
+      await showPlace(city);
       const scene = p.getByRole("dialog", { name: name + " service map", exact: true });
       await scene.waitFor();
       await scene.locator("img").evaluateAll((imgs) => Promise.all(imgs.map((i) => i.decode())));

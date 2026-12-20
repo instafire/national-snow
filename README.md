@@ -22,11 +22,11 @@ A new development database contains sample records. Keep it on your own computer
 
 Use separate browser profiles or a private window to try both roles at once. A single browser profile shares its login across tabs. For a fresh demo, start with a new, unused development database path.
 
-## Homepage artwork
+## Homepage map and videos
 
-**Night shift** shows the plow at work. **First light** reveals the cleared street. These are generated Toronto illustrations. The picker appears once the second image loads. Keep the two WebP files in `public/images` aligned at 2:1 if you replace them. The lamp and spray coordinates in `src/components/winter-scene.tsx` follow the crop of the original plow.
+The homepage opens on the original illustrated GTA coverage map. Scroll to pan from Oakville to Ajax or tap a city for its local service map. The Brampton Yard Home button opens the account panel. The floating quote button stays available throughout the page.
 
-The map highlights a connection from the yard when a visitor points to a city or focuses it with the keyboard. These illustrative lines have no connection to dispatch. The footer uses original SVG artwork in `src/components/toronto-skyline.tsx`. Both animated scenes have pause controls and respect the device’s reduced motion setting.
+Continue scrolling for the original snowblower and plow sequences, then the fleet, dispatch, visit and driveway videos. The muted clips play in place when visible. Browsers with reduced motion enabled keep the posters still.
 
 ## Working a storm
 
@@ -67,11 +67,11 @@ Customer password resets expire after one hour. Without mail, the office can pri
 | `bun run build` | Bundled client and static media |
 | `bun run qa` | Loopback SMTP test, production build and browser flows with separate owner and customer sessions |
 
-Browser QA requires Node and installed Google Chrome. Set `BROWSER_CHANNEL=msedge` to use an installed Edge browser instead. The test starts its own loopback server with an in-memory database and external email disabled. It checks mobile navigation, video playback, the Toronto map, keyboard focus, quoting, customer setup, contracts, service requests, photo closeout, reduced motion and layout widths from 320 to 1920 pixels. The extended run also checks all six clips, all thirteen cities, account setup, multi-property editing, alert targeting, subscriber exports, cross-tab sign-out, password recovery and automated accessibility checks with axe-core. Use a manual keyboard and screen reader review as well. Screenshots stay in the ignored `.qa/*.jpg` paths.
+Browser QA requires Node and installed Google Chrome. Set `BROWSER_CHANNEL=msedge` to use an installed Edge browser instead. The test starts its own loopback server with an in-memory database and external email disabled. It checks mobile navigation, video playback, the Toronto map, keyboard focus, quoting, customer setup, contracts, service requests, photo closeout, reduced motion and layout widths from 320 to 1920 pixels. The test exercises all six clips. The extended run checks all thirteen cities, account setup, multi-property editing, alert targeting, subscriber exports, cross-tab sign-out, password recovery and automated accessibility checks with axe-core. Use a manual keyboard and screen reader review as well. Screenshots stay in the ignored `.qa/*.jpg` paths.
 
 ## Code guide
 
-- `src/pages/home.tsx` and `home.css` contain the public layout, snowfall, service section, interactive coverage map, on-demand video gallery and contact links. Public media lives under `public/images` and `public/videos`. Keep the six video filenames paired with their JPG posters.
+- `src/pages/home.tsx` and `home.css` contain the public layout, snowfall, service section, interactive coverage map, scroll-driven videos and contact links. Public media lives under `public/images` and `public/videos`. Keep the six video filenames paired with their JPG posters.
 - `src/components/city-map.tsx`, `map-portal.tsx`, `quote-dialog.tsx` and `conditions-banner.tsx` connect the public interactions to the API. `src/lib/city-maps.ts` and `map-places.ts` define service locations and nearby forecast stations.
 - `src/lib/brand.ts` and `company.ts` hold business details. Keep the social metadata, structured business data and FAQ in `index.html` aligned with the public page.
 - `src/pages/admin.tsx`, `src/components/office.tsx` and `storm-run.tsx` power the owner workflows. `dashboard.tsx`, `auth.tsx` and `info.tsx` cover customers, account access, privacy and unsubscribe.

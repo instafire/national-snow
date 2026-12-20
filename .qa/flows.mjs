@@ -1,3 +1,4 @@
+import { showPlace, checkFilms } from "./home.mjs";
 import { extended } from "./extra.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -84,61 +85,13 @@ const local = async (p, route) => {
 try {
   await local(page, "/");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const air = page.locator("canvas.winter-air");
-  await air.waitFor();
-  await page.waitForFunction(() => document.querySelector(".winter-air")?.width > 800);
-  const snapshot = () => air.evaluate((canvas) => canvas.toDataURL());
-  await click(page, "Pause animation");
-  const frozen = await snapshot();
-  await page.waitForTimeout(200);
-  assert.ok((await snapshot()) === frozen, "Snow should hold still");
-  await click(page, "Resume animation");
-  await page.waitForTimeout(350);
-  assert.ok((await snapshot()) !== frozen, "Snow should move after resume");
-  await btn(page, "First light").focus();
-  await page.keyboard.press("Enter");
-  await page.locator(".first-light").waitFor();
-  assert.equal(await btn(page, "First light").getAttribute("aria-pressed"), "true");
-  await page.locator(".morning-reveal img").evaluate((img) => img.decode());
-  await page.waitForFunction(() =>
-    getComputedStyle(document.querySelector(".morning-reveal")).maskPosition.startsWith("100%"),
-  );
-  await click(page, "Night shift");
-  assert.equal(await btn(page, "Night shift").getAttribute("aria-pressed"), "true");
-  await page.locator("#coverage").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-  const routeLine = page.locator(".map-route path").first();
-  await routeLine.waitFor();
-  const originalRoute = await routeLine.getAttribute("d");
-  await btn(page, "Vaughan").focus();
-  await page.waitForFunction(
-    (d) => document.querySelector(".map-route path")?.getAttribute("d") !== d,
-    originalRoute,
-  );
-  await page.locator("#quote").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-  await page.locator(".toronto-street.driving").waitFor();
-  await click(page, "Pause street scene");
-  const truck = page.locator(".street-plow");
-  await page.waitForFunction(
-    () => getComputedStyle(document.querySelector(".street-plow")).animationPlayState === "paused",
-  );
-  const x = await truck.evaluate((el) => el.getBoundingClientRect().x);
-  await page.waitForTimeout(250);
-  assert.equal(await truck.evaluate((el) => el.getBoundingClientRect().x), x);
-  await click(page, "Resume street scene");
-  await page.waitForFunction((x) => document.querySelector(".street-plow").getBoundingClientRect().x !== x, x);
-  await page.locator("#top").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-  await page.locator(".toronto-street.driving").waitFor({ state: "detached" });
-  console.log("Night and sunrise artwork, canvas motion, keyboard route, pause and resume OK");
-  await click(page, "See us in action");
-  await page.waitForFunction(() => document.querySelector("video")?.currentTime > 0);
-  await click(page, "Next clip");
-  await page.getByText("Walkway clearing", { exact: true }).waitFor();
-  await page.keyboard.press("Escape");
+  await checkFilms(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await click(page, "Open menu");
-  await page.getByRole("link", { name: "Service areas" }).last().click();
-  await page.getByLabel("Choose a service area").focus();
-  await page.getByLabel("Choose a service area").selectOption("Toronto");
+  await page.getByRole("link", { name: "Coverage Map" }).click();
+  await page.getByRole("dialog", { name: "Main menu" }).waitFor({ state: "hidden" });
+  const toronto = btn(page, "Toronto");
+  await showPlace(toronto);
   await btn(page, "Request service").waitFor({ timeout: 12000 });
   await page.waitForTimeout(1200);
   await shot(page, "city");
@@ -156,7 +109,7 @@ try {
   await click(page, "Done");
   await page.waitForTimeout(500);
   assert.notEqual(await page.evaluate(() => document.body.style.overflow), "hidden");
-  assert.ok(await page.getByLabel("Choose a service area").evaluate((el) => el === document.activeElement));
+  assert.ok(await toronto.evaluate((el) => el === document.activeElement));
   console.log("Video, map, quote and keyboard focus OK");
   await local(admin, "/login");
   await admin.getByPlaceholder("you@example.com").fill(emailAdmin);
@@ -252,15 +205,14 @@ try {
   await shot(page, "portal");
   await local(page, "/");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await air.waitFor({ state: "detached" });
-  assert.equal(await page.locator(".quiet-motion").count(), 0);
-  assert.equal(await truck.evaluate((el) => getComputedStyle(el).animationName), "none");
-  await click(page, "First light");
-  assert.equal(
-    await page.locator(".morning-reveal").evaluate((el) => getComputedStyle(el).transitionDuration),
-    "0s",
+  await page.locator(".snowflake").first().waitFor({ state: "attached" });
+  await page.waitForFunction(
+    () => getComputedStyle(document.querySelector(".snowflake")).animationName === "none",
   );
-  await click(page, "Night shift");
+  await page.locator("#hero").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+  await page.waitForTimeout(500);
+  assert.ok(await page.locator("video").evaluateAll((videos) => videos.every((v) => v.paused)));
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   for (const w of [320, 360, 390, 768, 1024, 1100, 1280, 1920]) {
     await page.setViewportSize({ width: w, height: w < 1200 ? 800 : 950 });
     await shot(page, "width" + w);
