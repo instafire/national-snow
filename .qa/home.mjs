@@ -26,14 +26,14 @@ export async function checkFilms(page) {
     .evaluate((img) => img.decode());
   assert.ok(await page.locator("#coverage h1").evaluate((el) => el.getBoundingClientRect().top < innerHeight));
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const picker = page.getByRole("combobox", { name: "Choose your city" });
-  assert.equal(await picker.locator("option").count(), 14);
-  await picker.focus();
-  await picker.selectOption("Brampton");
+  assert.equal(await page.locator("#coverage .map-intro select").count(), 0);
+  const brampton = button("Brampton");
+  await brampton.focus();
+  await page.keyboard.press("Enter");
   await page.getByRole("dialog", { name: "Brampton service map" }).waitFor();
   await page.getByLabel("Close city map").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  assert.ok(await picker.evaluate((el) => el === document.activeElement));
+  assert.ok(await brampton.evaluate((el) => el === document.activeElement));
   await button("Scroll to explore").focus();
   await page.keyboard.press("Enter");
   const current = page.locator(".tour-card:not([inert])");
@@ -53,7 +53,7 @@ export async function checkFilms(page) {
   await page.waitForFunction(() => scrollY < 2 && !document.querySelector(".map-intro").inert);
   await page.getByRole("link", { name: "Watch our crew", exact: true }).click();
   await page.waitForFunction(() => Math.abs(document.querySelector("#hero").getBoundingClientRect().top) < 2);
-  console.log("City picker and keyboard focus, next / previous stop and film shortcut OK");
+  console.log("City map label and keyboard focus, next / previous stop and film shortcut OK");
   for (let i = 0; i < 6; i++) {
     if (i === 1) {
       await button("Snowplow").click();

@@ -129,53 +129,8 @@
   max-width: 36ch;
   color: #dfebf5;
 }
-.city-picker {
-  display: flex;
-  align-items: center;
-  position: relative;
-  background: var(--paper-white);
-  color: var(--tour-navy);
-  font-size: 14px;
-  font-weight: 650;
-  border-radius: 14px;
-  padding: 15px 16px;
-  gap: 9px;
-  margin: 20px 0 19px;
-  transition:
-    box-shadow 0.25s,
-    background 0.25s;
-}
-.city-picker svg:first-child {
-  color: #255b8f;
-}
-.city-picker:hover {
-  background: #eef7ff;
-  box-shadow: 0 0 0 4px #c2e4ff33;
-}
-.city-picker:focus-within {
-  outline: 3px solid var(--tour-gold);
-  outline-offset: 4px;
-}
-.picker-count {
-  margin-left: auto;
-  text-transform: uppercase;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: #526176;
-}
-.city-picker select {
-  cursor: pointer;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  color: var(--tour-navy);
-  background: white;
-  font-size: 16px;
-  opacity: 0;
-}
 .tour-shortcuts {
+  margin-top: clamp(14px, 2.5vh, 22px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -368,11 +323,6 @@
     font-size: 14px;
     margin-top: 12px;
   }
-  .city-picker {
-    font-size: 13px;
-    padding: 13px;
-    margin: 18px 0 16px;
-  }
   .tour-shortcuts {
     font-size: 12px;
   }
@@ -408,9 +358,6 @@
   .map-intro {
     padding: 18px;
   }
-  .picker-count {
-    font-size: 9px;
-  }
   .tour-shortcuts :is(button, a) {
     gap: 5px;
     font-size: 11px;
@@ -437,10 +384,6 @@
     margin-top: 10px;
     font-size: 14px;
   }
-  .city-picker {
-    margin: 15px 0 12px;
-    padding-block: 11px;
-  }
   .tour-card > div:first-child {
     height: 15vh;
   }
@@ -464,12 +407,6 @@
   }
   .map-deck {
     font-size: 13px;
-  }
-  .picker-count {
-    display: none;
-  }
-  .city-picker svg:last-of-type {
-    margin-left: auto;
   }
   .tour-card h3 {
     font-size: 22px;
@@ -496,9 +433,6 @@
   .map-intro h1 {
     margin-top: 9px;
   }
-  .city-picker {
-    margin: 11px 0;
-  }
 }
 @media (max-height: 500px) {
   .map-intro,
@@ -521,10 +455,6 @@
   .map-intro .map-deck,
   .tour-card > div:first-child {
     display: none;
-  }
-  .city-picker {
-    margin: 10px 0;
-    padding: 9px 12px;
   }
   .tour-shortcuts {
     font-size: 11px;

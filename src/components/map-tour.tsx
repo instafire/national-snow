@@ -1,10 +1,6 @@
 import { useRef, useLayoutEffect } from "react";
 import { motion, useMotionValue, useTransform, type MotionValue } from "motion/react";
-import { ArrowDown, ChevronDown, MapPin, Play } from "lucide-react";
-import { openMapPlace } from "./map-portal";
-import { CITY_MAPS } from "@/lib/city-maps";
-
-const cityNames = Object.keys(CITY_MAPS).sort();
+import { ArrowDown, Play } from "lucide-react";
 
 // Follow the painted roads in snow-map.jpg, from the depot apron, across the
 // overpass and around the park. This is an illustration, not a dispatch feed.
@@ -59,27 +55,6 @@ export function MapIntro({ start }: { start: () => void }) {
         <span className="font-script">If it snows,</span> we show up.
       </h1>
       <p className="map-deck">Overnight snow removal for homes and businesses across Toronto and the GTA.</p>
-      <div className="city-picker">
-        <MapPin size={18} strokeWidth={1.8} />
-        <span>Choose your city</span>
-        <span className="picker-count font-mono2">{cityNames.length} cities</span>
-        <ChevronDown size={17} />
-        <select
-          aria-label="Choose your city"
-          value=""
-          onChange={(e) => {
-            const city = e.currentTarget.value;
-            if (city) openMapPlace(city);
-          }}
-        >
-          <option value="" disabled>
-            Choose your city
-          </option>
-          {cityNames.map((city) => (
-            <option key={city}>{city}</option>
-          ))}
-        </select>
-      </div>
       <div className="tour-shortcuts">
         <button type="button" onClick={start}>
           <ArrowDown size={16} />
